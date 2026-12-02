@@ -37,6 +37,7 @@ public partial class ComputerItem : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayUserLogin))]
+    [NotifyPropertyChangedFor(nameof(DetectedUserLogin))]
     private string _currentUserLogin = string.Empty;
 
     [ObservableProperty]
@@ -106,6 +107,12 @@ public partial class ComputerItem : ObservableObject
     {
         get => OuPath;
         set => OuPath = value;
+    }
+
+    public string DetectedUserLogin
+    {
+        get => CurrentUserLogin;
+        set => CurrentUserLogin = value;
     }
 
     public string? AssignedUserLogin

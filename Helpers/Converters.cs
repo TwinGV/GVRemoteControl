@@ -35,11 +35,17 @@ public sealed class BoolToVisibilityConverter : IValueConverter
 
 public sealed class StringNotEmptyToVisibilityConverter : IValueConverter
 {
+    public bool Invert { get; set; }
+
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return value is string s && !string.IsNullOrWhiteSpace(s)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        bool hasText = value is string s && !string.IsNullOrWhiteSpace(s);
+        if (Invert)
+        {
+            hasText = !hasText;
+        }
+
+        return hasText ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

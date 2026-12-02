@@ -14,6 +14,7 @@
             <helpers:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
             <helpers:BoolToVisibilityConverter x:Key="InverseBoolToVisConverter" Invert="True" />
             <helpers:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVisConverter" />
+            <helpers:StringNotEmptyToVisibilityConverter x:Key="InverseStringNotEmptyToVisConverter" Invert="True" />
 
             <helpers:BoolToBrushConverter x:Key="OnlineStatusBrushConverter"
                                           TrueBrush="#22C55E"

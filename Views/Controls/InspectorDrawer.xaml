@@ -101,36 +101,107 @@
 
                     <!-- Pinned User -->
                     <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Закреплённый основной пользователь"
+                        <TextBlock Text="Основной пользователь"
                                    FontSize="12"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="• вручную"
+                        <TextBlock Text="• закреплён вручную"
                                    Margin="6,0,0,0"
                                    FontSize="11"
                                    Foreground="#22C55E"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding SelectedComputer.IsUserPinned, Converter={StaticResource BoolToVisConverter}}" />
                     </DockPanel>
-                    <Grid Margin="0,0,0,8">
+
+                    <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SelectedComputer.DisplayUserFullName}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       Visibility="{Binding SelectedComputer.DisplayUserFullName, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="{Binding SelectedComputer.DisplayUserLogin}"
+                                       FontSize="11"
+                                       FontFamily="Consolas"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Visibility="{Binding SelectedComputer.DisplayUserLogin, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="Пользователь не назначен"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding SelectedComputer.DisplayUserLogin, Converter={StaticResource InverseStringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="{Binding InspectorEffectiveAdUser.Department, StringFormat='Отдел: {0}'}"
+                                       FontSize="11"
+                                       Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding InspectorEffectiveAdUser.Department, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="{Binding InspectorEffectiveAdUser.TelephoneNumber, StringFormat='Тел.: {0}'}"
+                                       FontSize="11"
+                                       Margin="0,1,0,0"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding InspectorEffectiveAdUser.TelephoneNumber, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0"
-                                  ItemsSource="{Binding AdUsers}"
-                                  SelectedItem="{Binding InspectorPinnedUser, Mode=TwoWay}"
-                                  DisplayMemberPath="DisplayLabel"
-                                  ToolTip="Закреплённый пользователь имеет приоритет над активной сессией" />
+                        <ui:TextBox Grid.Column="0"
+                                    PlaceholderText="Поиск по ФИО, логину или отделу..."
+                                    ClearButtonEnabled="True"
+                                    Text="{Binding InspectorUserSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <ui:Button Grid.Column="1"
                                    Margin="6,0,0,0"
                                    Appearance="Secondary"
-                                   ToolTip="Сбросить закреплённого пользователя"
-                                   Command="{Binding ClearPinnedUserCommand}">
-                            <ui:SymbolIcon Symbol="Dismiss16" />
+                                   ToolTip="Показать / скрыть список пользователей AD"
+                                   Command="{Binding ToggleUserSearchDropdownCommand}">
+                            <ui:SymbolIcon Symbol="ChevronDown16" />
                         </ui:Button>
                     </Grid>
+
+                    <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            MaxHeight="170"
+                            Margin="0,0,0,8"
+                            Visibility="{Binding IsUserSearchDropdownOpen, Converter={StaticResource BoolToVisConverter}}">
+                        <ListBox ItemsSource="{Binding FilteredAdUsersView}"
+                                 SelectedItem="{Binding InspectorSelectedSearchUser, Mode=TwoWay}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 BorderThickness="0"
+                                 Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SearchDisplayLabel}"
+                                               TextWrapping="Wrap"
+                                               FontSize="12"
+                                               Padding="2,3" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+
+                    <ui:Button HorizontalAlignment="Stretch"
+                               Appearance="Secondary"
+                               Margin="0,0,0,10"
+                               IsEnabled="{Binding SelectedComputer.IsUserPinned}"
+                               ToolTip="Снять ручное закрепление, чтобы сканер снова определял пользователя автоматически"
+                               Command="{Binding ClearPinnedUserCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Dismiss16" Margin="0,0,6,0" />
+                            <TextBlock Text="Сбросить закрепление" />
+                        </StackPanel>
+                    </ui:Button>
 
                     <!-- Unlock AD Account -->
                     <ui:Button HorizontalAlignment="Stretch"

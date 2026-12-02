@@ -197,7 +197,66 @@
                              GridLinesVisibility="Horizontal"
                              RowHeight="54"
                              BorderThickness="0"
+                             Background="Transparent"
+                             RowBackground="Transparent"
+                             AlternatingRowBackground="Transparent"
+                             Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                             HorizontalGridLinesBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                              PreviewKeyDown="ComputersGrid_PreviewKeyDown">
+                    <ui:DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            <Setter Property="ContextMenu">
+                                <Setter.Value>
+                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="Подключить (по умолчанию)"
+                                                  FontWeight="SemiBold"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectDefaultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="TeamViewer"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectTvCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="TightVNC"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectVncCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="TightVNC (только просмотр)"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectVncViewOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="RDP"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectRdpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="Открыть \\ПК\c$"
+                                                  Command="{Binding PlacementTarget.Tag.ConnectShareCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="Wake-on-LAN"
+                                                  Command="{Binding PlacementTarget.Tag.WakeOnLanCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <Separator />
+                                        <MenuItem Header="Копировать имя ПК"
+                                                  Command="{Binding PlacementTarget.Tag.CopyHostNameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="Копировать IP"
+                                                  Command="{Binding PlacementTarget.Tag.CopyComputerIpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="Копировать MAC"
+                                                  Command="{Binding PlacementTarget.Tag.CopyMacCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <Separator />
+                                        <MenuItem Header="Обновить этот ПК"
+                                                  Command="{Binding PlacementTarget.Tag.RefreshSelectedComputerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                        <MenuItem Header="Разблокировать УЗ AD"
+                                                  Visibility="{Binding IsAdUserLockedOut, Converter={StaticResource BoolToVisConverter}}"
+                                                  IsEnabled="{Binding IsAdUserLockedOut}"
+                                                  Command="{Binding PlacementTarget.Tag.UnlockSelectedUserCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                    </ContextMenu>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ui:DataGrid.RowStyle>
                     <ui:DataGrid.Columns>
                         <!-- Status + Favorite -->
                         <DataGridTemplateColumn Header="Статус" Width="68" SortMemberPath="IsOnline">

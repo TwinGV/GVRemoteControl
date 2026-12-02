@@ -23,4 +23,15 @@ public sealed class AdUserItem
         string.IsNullOrWhiteSpace(SamAccountName)
             ? DisplayName
             : $"{DisplayName} ({SamAccountName})";
+
+    public string SearchDisplayLabel
+    {
+        get
+        {
+            string baseLabel = DisplayLabel;
+            return string.IsNullOrWhiteSpace(Department)
+                ? baseLabel
+                : $"{baseLabel} — {Department}";
+        }
+    }
 }

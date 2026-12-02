@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Management;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -9,6 +10,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using GVRemoteControl.Data;
+using GVRemoteControl.Helpers;
 using GVRemoteControl.Models;
 
 namespace GVRemoteControl.Services;
@@ -106,9 +108,10 @@ public sealed class NetworkScannerService
         var map = new Dictionary<string, AdUserItem>(StringComparer.OrdinalIgnoreCase);
         foreach (AdUserItem user in users)
         {
-            if (!string.IsNullOrWhiteSpace(user.SamAccountName))
+            string normalizedSam = LoginNormalizer.Normalize(user.SamAccountName);
+            if (!string.IsNullOrWhiteSpace(normalizedSam))
             {
-                map[user.SamAccountName] = user;
+                map[normalizedSam] = user;
             }
         }
         return map;
@@ -155,42 +158,57 @@ public sealed class NetworkScannerService
             }
         }
 
-        string currentUserLogin = computer.CurrentUserLogin;
+        string currentUserLogin = LoginNormalizer.Normalize(computer.CurrentUserLogin);
         string currentUserFullName = computer.CurrentUserFullName;
         string sessionStatus = isOnline ? "Offline" : "Offline";
         string teamViewerId = computer.TeamViewerId;
         string? activeSessionLogin = null;
+        string sessionMethod = "WTS";
 
         if (isOnline)
         {
             string rpcTarget = !string.IsNullOrWhiteSpace(computer.HostName) ? computer.HostName : resolvedIp;
 
             (string? wtsUser, string wtsStatus) = await TryQueryWtsSessionAsync(rpcTarget, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(wtsUser))
+            string normalizedWtsUser = LoginNormalizer.Normalize(wtsUser);
+            if (!string.IsNullOrWhiteSpace(normalizedWtsUser))
             {
-                currentUserLogin = wtsUser;
+                currentUserLogin = normalizedWtsUser;
                 sessionStatus = wtsStatus;
                 if (string.Equals(wtsStatus, "Active", StringComparison.OrdinalIgnoreCase))
                 {
-                    activeSessionLogin = wtsUser;
+                    activeSessionLogin = normalizedWtsUser;
+                    sessionMethod = "WTS";
                 }
             }
             else
             {
-                sessionStatus = string.IsNullOrWhiteSpace(wtsStatus) ? "Offline" : wtsStatus;
-                string? lastLoggedUser = await TryReadLastLoggedOnUserAsync(rpcTarget, cancellationToken);
-                if (!string.IsNullOrWhiteSpace(lastLoggedUser))
+                string? wmiUser = await TryQueryWmiActiveUserAsync(rpcTarget, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(wmiUser))
                 {
-                    currentUserLogin = lastLoggedUser;
+                    currentUserLogin = wmiUser;
+                    sessionStatus = "Active";
+                    activeSessionLogin = wmiUser;
+                    sessionMethod = "WMI";
+                }
+                else
+                {
+                    sessionStatus = string.IsNullOrWhiteSpace(wtsStatus) ? "Offline" : wtsStatus;
+                    string? lastLoggedUser = await TryReadLastLoggedOnUserAsync(rpcTarget, cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(lastLoggedUser))
+                    {
+                        currentUserLogin = lastLoggedUser;
+                    }
                 }
             }
 
-            if (userMap.TryGetValue(currentUserLogin, out AdUserItem? matchedUser))
+            if (!string.IsNullOrWhiteSpace(currentUserLogin) &&
+                userMap.TryGetValue(currentUserLogin, out AdUserItem? matchedUser))
             {
                 currentUserFullName = matchedUser.DisplayName;
             }
             else if (!string.IsNullOrWhiteSpace(currentUserLogin) &&
-                     !string.Equals(computer.CurrentUserLogin, currentUserLogin, StringComparison.OrdinalIgnoreCase))
+                     !string.Equals(LoginNormalizer.Normalize(computer.CurrentUserLogin), currentUserLogin, StringComparison.OrdinalIgnoreCase))
             {
                 currentUserFullName = currentUserLogin;
             }
@@ -214,19 +232,28 @@ public sealed class NetworkScannerService
                 HostName = computer.HostName,
                 IpAddress = resolvedIp,
                 ActionType = "SessionScan",
-                Method = "WTS",
+                Method = sessionMethod,
                 UserLogin = activeSessionLogin,
                 Success = true,
-                Details = $"Активная сессия: {activeSessionLogin}"
+                Details = $"Активная сессия ({sessionMethod}): {activeSessionLogin}"
             }, cancellationToken);
         }
 
-        string? assignedUserLogin = computer.PinnedUserLogin;
+        string? assignedUserLogin = LoginNormalizer.NormalizeOrNull(computer.PinnedUserLogin);
         string? assignedUserFullName = computer.PinnedUserFullName;
 
-        if (!computer.IsUserPinned)
+        if (computer.IsUserPinned)
         {
-            string? frequentLogin = await _repository.GetMostFrequentUserLoginAsync(computer.Id, cancellationToken)
+            if (assignedUserLogin is not null &&
+                userMap.TryGetValue(assignedUserLogin, out AdUserItem? pinnedUser))
+            {
+                assignedUserFullName = pinnedUser.DisplayName;
+            }
+        }
+        else
+        {
+            string? frequentLogin = LoginNormalizer.NormalizeOrNull(
+                await _repository.GetMostFrequentUserLoginAsync(computer.Id, cancellationToken))
                 ?? activeSessionLogin;
 
             if (!string.IsNullOrWhiteSpace(frequentLogin))
@@ -238,10 +265,12 @@ public sealed class NetworkScannerService
             }
         }
 
-        string effectiveLogin = !string.IsNullOrWhiteSpace(assignedUserLogin)
+        string effectiveLogin = LoginNormalizer.Normalize(!string.IsNullOrWhiteSpace(assignedUserLogin)
             ? assignedUserLogin
-            : currentUserLogin;
-        bool isAdLocked = userMap.TryGetValue(effectiveLogin, out AdUserItem? effectiveUser) && effectiveUser.IsLockedOut;
+            : currentUserLogin);
+        bool isAdLocked = !string.IsNullOrWhiteSpace(effectiveLogin) &&
+                          userMap.TryGetValue(effectiveLogin, out AdUserItem? effectiveUser) &&
+                          effectiveUser.IsLockedOut;
         DateTime? lastSeen = isOnline ? DateTime.UtcNow : computer.LastSeenUtc;
 
         await ApplyScanUpdatesAsync(
@@ -293,13 +322,10 @@ public sealed class NetworkScannerService
             computer.TeamViewerPortOpen = tvOpen;
             computer.VncPortOpen = vncOpen;
             computer.RdpPortOpen = rdpOpen;
-            computer.CurrentUserLogin = currentUserLogin;
+            computer.CurrentUserLogin = LoginNormalizer.Normalize(currentUserLogin);
             computer.CurrentUserFullName = currentUserFullName;
-            if (!computer.IsUserPinned)
-            {
-                computer.PinnedUserLogin = assignedUserLogin;
-                computer.PinnedUserFullName = assignedUserFullName;
-            }
+            computer.AssignedUserLogin = LoginNormalizer.NormalizeOrNull(assignedUserLogin);
+            computer.PinnedUserFullName = assignedUserFullName;
             computer.UserSessionStatus = sessionStatus;
             computer.IsAdUserLockedOut = isAdLocked;
             computer.TeamViewerId = teamViewerId;
@@ -492,6 +518,68 @@ public sealed class NetworkScannerService
         }
     }
 
+    private static async Task<string?> TryQueryWmiActiveUserAsync(
+        string hostOrIp,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(hostOrIp))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var options = new ConnectionOptions
+                {
+                    Timeout = TimeSpan.FromSeconds(2)
+                };
+
+                var scope = new ManagementScope($@"\\{hostOrIp}\root\cimv2", options);
+                scope.Connect();
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var query = new ObjectQuery("SELECT UserName FROM Win32_ComputerSystem");
+                var enumOptions = new System.Management.EnumerationOptions
+                {
+                    Timeout = TimeSpan.FromSeconds(2),
+                    ReturnImmediately = true,
+                    Rewindable = false
+                };
+
+                using var searcher = new ManagementObjectSearcher(scope, query, enumOptions);
+                using ManagementObjectCollection results = searcher.Get();
+                foreach (ManagementBaseObject obj in results)
+                {
+                    using (obj)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string? rawUser = obj["UserName"]?.ToString();
+                        string normalized = LoginNormalizer.Normalize(rawUser);
+                        if (!string.IsNullOrWhiteSpace(normalized))
+                        {
+                            return normalized;
+                        }
+                    }
+                }
+
+                return null;
+            }, cancellationToken).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken);
+        }
+        catch (Exception ex) when (ex is COMException or ManagementException or UnauthorizedAccessException or OperationCanceledException or TimeoutException)
+        {
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static async Task<string?> TryReadLastLoggedOnUserAsync(
         string hostOrIp,
         CancellationToken cancellationToken)
@@ -503,15 +591,7 @@ public sealed class NetworkScannerService
                 using RegistryKey hklm = RegistryKey.OpenRemoteBaseKey(RegistryHive.LocalMachine, hostOrIp);
                 using RegistryKey? key = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI");
                 string? raw = key?.GetValue("LastLoggedOnUser")?.ToString();
-                if (string.IsNullOrWhiteSpace(raw))
-                {
-                    return null;
-                }
-
-                int slash = raw.LastIndexOf('\\');
-                return slash >= 0 && slash < raw.Length - 1
-                    ? raw[(slash + 1)..].Trim()
-                    : raw.Trim();
+                return LoginNormalizer.NormalizeOrNull(raw);
             }, cancellationToken).WaitAsync(RemoteQueryTimeout, cancellationToken);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or Win32Exception or OperationCanceledException)

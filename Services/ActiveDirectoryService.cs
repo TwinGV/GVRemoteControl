@@ -1,6 +1,7 @@
 using System.DirectoryServices;
 using System.DirectoryServices.AccountManagement;
 using System.Text;
+using GVRemoteControl.Helpers;
 using GVRemoteControl.Models;
 
 namespace GVRemoteControl.Services;
@@ -58,7 +59,11 @@ public sealed class ActiveDirectoryService
             throw new ArgumentException("Не указан логин пользователя для разблокировки.", nameof(samAccountName));
         }
 
-        string cleanLogin = StripDomainPrefix(samAccountName);
+        string cleanLogin = LoginNormalizer.Normalize(samAccountName);
+        if (string.IsNullOrWhiteSpace(cleanLogin))
+        {
+            throw new ArgumentException("Не указан логин пользователя для разблокировки.", nameof(samAccountName));
+        }
 
         await Task.Run(() =>
         {
@@ -200,7 +205,7 @@ public sealed class ActiveDirectoryService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            string sam = GetStringProperty(result, "sAMAccountName");
+            string sam = LoginNormalizer.Normalize(GetStringProperty(result, "sAMAccountName"));
             if (string.IsNullOrWhiteSpace(sam))
             {
                 continue;
@@ -218,8 +223,8 @@ public sealed class ActiveDirectoryService
 
             list.Add(new AdUserItem
             {
-                SamAccountName = sam.Trim(),
-                DisplayName = string.IsNullOrWhiteSpace(displayName) ? sam.Trim() : displayName.Trim(),
+                SamAccountName = sam,
+                DisplayName = string.IsNullOrWhiteSpace(displayName) ? sam : displayName.Trim(),
                 Department = GetStringProperty(result, "department"),
                 Title = GetStringProperty(result, "title"),
                 Email = GetStringProperty(result, "mail"),
@@ -352,13 +357,5 @@ public sealed class ActiveDirectoryService
 
         object? raw = result.Properties[propertyName][0];
         return raw is null ? 0 : Convert.ToInt64(raw);
-    }
-
-    private static string StripDomainPrefix(string login)
-    {
-        int slash = login.LastIndexOf('\\');
-        return slash >= 0 && slash < login.Length - 1
-            ? login[(slash + 1)..].Trim()
-            : login.Trim();
     }
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using GVRemoteControl.Helpers;
 using GVRemoteControl.Models;
 using GVRemoteControl.Services;
 
@@ -174,7 +175,7 @@ public sealed class ComputerRepository
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@Id", item.Id);
         cmd.Parameters.AddWithValue("@IsFavorite", item.IsFavorite ? 1 : 0);
-        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)NullIfEmpty(item.PinnedUserLogin) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)LoginNormalizer.NormalizeOrNull(item.PinnedUserLogin) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@PinnedUserFullName", (object?)NullIfEmpty(item.PinnedUserFullName) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsUserPinned", item.IsUserPinned ? 1 : 0);
         cmd.Parameters.AddWithValue("@TeamViewerId", item.TeamViewerId ?? string.Empty);
@@ -279,9 +280,9 @@ public sealed class ComputerRepository
         cmd.Parameters.AddWithValue("@TeamViewerPortOpen", item.TeamViewerPortOpen ? 1 : 0);
         cmd.Parameters.AddWithValue("@VncPortOpen", item.VncPortOpen ? 1 : 0);
         cmd.Parameters.AddWithValue("@RdpPortOpen", item.RdpPortOpen ? 1 : 0);
-        cmd.Parameters.AddWithValue("@CurrentUserLogin", item.CurrentUserLogin ?? string.Empty);
+        cmd.Parameters.AddWithValue("@CurrentUserLogin", LoginNormalizer.Normalize(item.CurrentUserLogin));
         cmd.Parameters.AddWithValue("@CurrentUserFullName", item.CurrentUserFullName ?? string.Empty);
-        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)NullIfEmpty(item.PinnedUserLogin) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)LoginNormalizer.NormalizeOrNull(item.PinnedUserLogin) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@PinnedUserFullName", (object?)NullIfEmpty(item.PinnedUserFullName) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsUserPinned", item.IsUserPinned ? 1 : 0);
         cmd.Parameters.AddWithValue("@UserSessionStatus", item.UserSessionStatus ?? "Offline");
@@ -315,7 +316,7 @@ public sealed class ComputerRepository
         cmd.Parameters.AddWithValue("@ComputerId", computerId);
 
         object? result = await cmd.ExecuteScalarAsync(cancellationToken);
-        return result is string login && !string.IsNullOrWhiteSpace(login) ? login : null;
+        return result is string login ? LoginNormalizer.NormalizeOrNull(login) : null;
     }
 
     public async Task SyncFromActiveDirectoryAsync(
@@ -355,10 +356,30 @@ public sealed class ComputerRepository
 
             foreach (AdUserItem user in adUsers)
             {
+                string normalizedSam = LoginNormalizer.Normalize(user.SamAccountName);
+                if (string.IsNullOrWhiteSpace(normalizedSam))
+                {
+                    continue;
+                }
+
+                user.SamAccountName = normalizedSam;
+
+                await using (var dedupeCmd = connection.CreateCommand())
+                {
+                    dedupeCmd.Transaction = transaction;
+                    dedupeCmd.CommandText = """
+                        DELETE FROM AdUsers
+                        WHERE LOWER(SamAccountName) = LOWER(@SamAccountName) COLLATE NOCASE
+                          AND SamAccountName <> @SamAccountName;
+                        """;
+                    dedupeCmd.Parameters.AddWithValue("@SamAccountName", normalizedSam);
+                    await dedupeCmd.ExecuteNonQueryAsync(cancellationToken);
+                }
+
                 await using var userCmd = connection.CreateCommand();
                 userCmd.Transaction = transaction;
                 userCmd.CommandText = upsertUserSql;
-                userCmd.Parameters.AddWithValue("@SamAccountName", user.SamAccountName);
+                userCmd.Parameters.AddWithValue("@SamAccountName", normalizedSam);
                 userCmd.Parameters.AddWithValue("@DisplayName", user.DisplayName);
                 userCmd.Parameters.AddWithValue("@Department", user.Department);
                 userCmd.Parameters.AddWithValue("@Title", user.Title);
@@ -425,7 +446,7 @@ public sealed class ComputerRepository
                              WHEN Computers.PinnedUserLogin IS NOT NULL AND TRIM(Computers.PinnedUserLogin) <> ''
                                  THEN Computers.PinnedUserLogin
                              ELSE Computers.CurrentUserLogin
-                         END)
+                         END) COLLATE NOCASE
                      LIMIT 1),
                     0);
                 """;
@@ -462,7 +483,8 @@ public sealed class ComputerRepository
 
     public async Task MarkUserUnlockedAsync(string samAccountName, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(samAccountName))
+        string cleanLogin = LoginNormalizer.Normalize(samAccountName);
+        if (string.IsNullOrWhiteSpace(cleanLogin))
         {
             return;
         }
@@ -479,9 +501,9 @@ public sealed class ComputerRepository
                 userCmd.CommandText = """
                     UPDATE AdUsers
                     SET IsLockedOut = 0
-                    WHERE LOWER(SamAccountName) = LOWER(@Login);
+                    WHERE LOWER(SamAccountName) = LOWER(@Login) COLLATE NOCASE;
                     """;
-                userCmd.Parameters.AddWithValue("@Login", samAccountName.Trim());
+                userCmd.Parameters.AddWithValue("@Login", cleanLogin);
                 await userCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -492,9 +514,9 @@ public sealed class ComputerRepository
                     UPDATE Computers
                     SET IsAdUserLockedOut = 0,
                         UpdatedAtUtc = @UpdatedAtUtc
-                    WHERE LOWER(COALESCE(NULLIF(TRIM(PinnedUserLogin), ''), CurrentUserLogin)) = LOWER(@Login);
+                    WHERE LOWER(COALESCE(NULLIF(TRIM(PinnedUserLogin), ''), CurrentUserLogin)) = LOWER(@Login) COLLATE NOCASE;
                     """;
-                compCmd.Parameters.AddWithValue("@Login", samAccountName.Trim());
+                compCmd.Parameters.AddWithValue("@Login", cleanLogin);
                 compCmd.Parameters.AddWithValue("@UpdatedAtUtc", DateTime.UtcNow.ToString("O"));
                 await compCmd.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -570,6 +592,13 @@ public sealed class ComputerRepository
                 SyncedAtUtc = excluded.SyncedAtUtc;
             """;
 
+        string normalizedSam = LoginNormalizer.Normalize(user.SamAccountName);
+        if (string.IsNullOrWhiteSpace(normalizedSam))
+        {
+            return;
+        }
+
+        user.SamAccountName = normalizedSam;
         user.SyncedAtUtc = DateTime.UtcNow;
 
         await using var connection = new SqliteConnection(_connectionString);
@@ -577,7 +606,7 @@ public sealed class ComputerRepository
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
-        cmd.Parameters.AddWithValue("@SamAccountName", user.SamAccountName);
+        cmd.Parameters.AddWithValue("@SamAccountName", normalizedSam);
         cmd.Parameters.AddWithValue("@DisplayName", user.DisplayName);
         cmd.Parameters.AddWithValue("@Department", user.Department);
         cmd.Parameters.AddWithValue("@Title", user.Title);
@@ -781,9 +810,9 @@ public sealed class ComputerRepository
         cmd.Parameters.AddWithValue("@IsOnline", item.IsOnline ? 1 : 0);
         cmd.Parameters.AddWithValue("@LastSeenUtc", (object?)item.LastSeenUtc?.ToString("O") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsFavorite", item.IsFavorite ? 1 : 0);
-        cmd.Parameters.AddWithValue("@CurrentUserLogin", item.CurrentUserLogin);
+        cmd.Parameters.AddWithValue("@CurrentUserLogin", LoginNormalizer.Normalize(item.CurrentUserLogin));
         cmd.Parameters.AddWithValue("@CurrentUserFullName", item.CurrentUserFullName);
-        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)NullIfEmpty(item.PinnedUserLogin) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@PinnedUserLogin", (object?)LoginNormalizer.NormalizeOrNull(item.PinnedUserLogin) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@PinnedUserFullName", (object?)NullIfEmpty(item.PinnedUserFullName) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsUserPinned", item.IsUserPinned ? 1 : 0);
         cmd.Parameters.AddWithValue("@UserSessionStatus", item.UserSessionStatus);

@@ -5,6 +5,7 @@ using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GVRemoteControl.Data;
+using GVRemoteControl.Helpers;
 using GVRemoteControl.Models;
 using GVRemoteControl.Services;
 
@@ -60,6 +61,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         ComputersView = CollectionViewSource.GetDefaultView(Computers);
         ComputersView.Filter = FilterComputer;
+
+        FilteredAdUsersView = new CollectionViewSource { Source = AdUsers }.View;
+        FilteredAdUsersView.Filter = FilterAdUser;
     }
 
     public bool MinimizeToTrayOnClose => _settings.MinimizeToTrayOnClose;
@@ -68,6 +72,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public ICollectionView ComputersView { get; }
 
     public ObservableCollection<AdUserItem> AdUsers { get; } = [];
+    public ICollectionView FilteredAdUsersView { get; }
     public ObservableCollection<string> AvailableOus { get; } = [AllDepartmentsOption];
 
     public IReadOnlyList<PreferredMethodOption> AvailablePreferredMethods { get; } =
@@ -100,6 +105,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private AdUserItem? _inspectorPinnedUser;
+
+    [ObservableProperty]
+    private AdUserItem? _inspectorEffectiveAdUser;
+
+    [ObservableProperty]
+    private string _inspectorUserSearchText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isUserSearchDropdownOpen;
+
+    [ObservableProperty]
+    private AdUserItem? _inspectorSelectedSearchUser;
 
     [ObservableProperty]
     private string _inspectorTeamViewerId = string.Empty;
@@ -190,6 +207,41 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ApplyFilters();
     }
 
+    partial void OnInspectorUserSearchTextChanged(string value)
+    {
+        FilteredAdUsersView.Refresh();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            IsUserSearchDropdownOpen = true;
+        }
+    }
+
+    partial void OnInspectorSelectedSearchUserChanged(AdUserItem? value)
+    {
+        if (value is null || SelectedComputer is null)
+        {
+            return;
+        }
+
+        ComputerItem target = SelectedComputer;
+        string normalizedLogin = LoginNormalizer.Normalize(value.SamAccountName);
+
+        InspectorPinnedUser = value;
+        target.AssignedUserLogin = normalizedLogin;
+        target.PinnedUserFullName = value.DisplayName;
+        target.IsUserPinned = true;
+        target.IsAdUserLockedOut = value.IsLockedOut;
+        InspectorEffectiveAdUser = value;
+
+        InspectorUserSearchText = string.Empty;
+        IsUserSearchDropdownOpen = false;
+        _inspectorSelectedSearchUser = null;
+        OnPropertyChanged(nameof(InspectorSelectedSearchUser));
+
+        ApplyFilters();
+        _ = PersistPinnedUserSelectionAsync(target, value, normalizedLogin);
+    }
+
     partial void OnSelectedComputerChanged(ComputerItem? value)
     {
         if (value is null)
@@ -231,6 +283,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
         StatusMessage = _clipboardService.TryCopyText(ipAddress)
             ? $"IP {ipAddress} скопирован в буфер обмена"
             : "Не удалось скопировать IP в буфер обмена";
+    }
+
+    [RelayCommand]
+    private void CopyHostName(ComputerItem? item)
+    {
+        ComputerItem? target = item ?? SelectedComputer;
+        if (target is null || string.IsNullOrWhiteSpace(target.HostName))
+        {
+            StatusMessage = "У выбранного ПК не указано имя хоста";
+            return;
+        }
+
+        StatusMessage = _clipboardService.TryCopyText(target.HostName)
+            ? $"Имя ПК {target.HostName} скопировано в буфер обмена"
+            : "Не удалось скопировать имя ПК в буфер обмена";
+    }
+
+    [RelayCommand]
+    private void CopyComputerIp(ComputerItem? item)
+    {
+        ComputerItem? target = item ?? SelectedComputer;
+        CopyIp(target?.IpAddress);
+    }
+
+    [RelayCommand]
+    private void CopyMac(ComputerItem? item)
+    {
+        ComputerItem? target = item ?? SelectedComputer;
+        if (target is null || string.IsNullOrWhiteSpace(target.MacAddress))
+        {
+            StatusMessage = "У выбранного ПК не указан MAC-адрес";
+            return;
+        }
+
+        StatusMessage = _clipboardService.TryCopyText(target.MacAddress)
+            ? $"MAC {target.MacAddress} скопирован в буфер обмена"
+            : "Не удалось скопировать MAC в буфер обмена";
     }
 
     [RelayCommand]
@@ -444,9 +533,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ClearPinnedUser()
+    private void ToggleUserSearchDropdown()
+    {
+        FilteredAdUsersView.Refresh();
+        IsUserSearchDropdownOpen = !IsUserSearchDropdownOpen;
+    }
+
+    [RelayCommand]
+    private async Task ClearPinnedUserAsync()
     {
         InspectorPinnedUser = null;
+        InspectorUserSearchText = string.Empty;
+        IsUserSearchDropdownOpen = false;
+
+        if (SelectedComputer is null)
+        {
+            return;
+        }
+
+        ComputerItem target = SelectedComputer;
+        target.IsUserPinned = false;
+        target.AssignedUserLogin = null;
+        target.PinnedUserFullName = null;
+
+        AdUserItem? currentAdUser = FindAdUserByLogin(target.CurrentUserLogin);
+        target.IsAdUserLockedOut = currentAdUser?.IsLockedOut ?? false;
+        InspectorEffectiveAdUser = currentAdUser;
+
+        try
+        {
+            await _repository.UpdateInspectorFieldsAsync(target);
+            ApplyFilters();
+            StatusMessage = $"Закрепление пользователя для {target.HostName} сброшено (автоопределение активно)";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Ошибка сброса закрепления для {target.HostName}: {ex.Message}";
+        }
     }
 
     [RelayCommand]
@@ -476,9 +599,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ComputerItem target = SelectedComputer;
 
         target.IsUserPinned = InspectorPinnedUser is not null;
-        target.PinnedUserLogin = InspectorPinnedUser?.SamAccountName;
+        target.AssignedUserLogin = LoginNormalizer.NormalizeOrNull(InspectorPinnedUser?.SamAccountName);
         target.PinnedUserFullName = InspectorPinnedUser?.DisplayName;
-        target.IsAdUserLockedOut = InspectorPinnedUser?.IsLockedOut ?? target.IsAdUserLockedOut;
+        target.IsAdUserLockedOut = InspectorPinnedUser?.IsLockedOut
+            ?? FindAdUserByLogin(target.CurrentUserLogin)?.IsLockedOut
+            ?? target.IsAdUserLockedOut;
         target.TeamViewerId = InspectorTeamViewerId.Trim();
         target.Note = InspectorNote.Trim();
         target.IsFavorite = InspectorIsFavorite;
@@ -512,17 +637,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task UnlockSelectedUserAsync()
+    private async Task UnlockSelectedUserAsync(ComputerItem? item = null)
     {
-        if (SelectedComputer is null || IsBusy)
+        ComputerItem? target = item ?? SelectedComputer;
+        if (target is null || IsBusy)
         {
             return;
         }
 
-        ComputerItem target = SelectedComputer;
-        string login = !string.IsNullOrWhiteSpace(target.PinnedUserLogin)
+        string login = LoginNormalizer.Normalize(!string.IsNullOrWhiteSpace(target.PinnedUserLogin)
             ? target.PinnedUserLogin
-            : target.CurrentUserLogin;
+            : target.CurrentUserLogin);
 
         if (string.IsNullOrWhiteSpace(login))
         {
@@ -538,11 +663,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await _repository.MarkUserUnlockedAsync(login);
 
             target.IsAdUserLockedOut = false;
-            AdUserItem? adUser = AdUsers.FirstOrDefault(u =>
-                string.Equals(u.SamAccountName, login, StringComparison.OrdinalIgnoreCase));
+            AdUserItem? adUser = FindAdUserByLogin(login);
             if (adUser is not null)
             {
                 adUser.IsLockedOut = false;
+            }
+
+            if (SelectedComputer?.Id == target.Id)
+            {
+                LoadInspectorFromComputer(target);
             }
 
             await _repository.AddHistoryEntryAsync(new ScanAndConnectHistoryItem
@@ -602,21 +731,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private Task WakeOnLanAsync(ComputerItem? item) => ExecuteConnectAsync(item ?? SelectedComputer, "WakeOnLan");
 
     [RelayCommand]
-    private async Task RefreshSelectedComputerAsync()
+    private async Task RefreshSelectedComputerAsync(ComputerItem? item = null)
     {
-        if (SelectedComputer is null || IsBusy || IsScanning)
+        ComputerItem? target = item ?? SelectedComputer;
+        if (target is null || IsBusy || IsScanning)
         {
             return;
         }
 
-        ComputerItem target = SelectedComputer;
         IsBusy = true;
         StatusMessage = $"Обновление сведений о {target.HostName}...";
         try
         {
             bool isOnline = await _networkScannerService.ScanSingleComputerAsync(target, _settings);
 
-            LoadInspectorFromComputer(target);
+            if (SelectedComputer?.Id == target.Id)
+            {
+                LoadInspectorFromComputer(target);
+            }
             ApplyFilters();
 
             string userPart = string.IsNullOrWhiteSpace(target.DisplayUserLogin)
@@ -760,10 +892,50 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         AdUsers.Clear();
+        var userMap = new Dictionary<string, AdUserItem>(StringComparer.OrdinalIgnoreCase);
         foreach (AdUserItem user in loadedUsers)
         {
+            user.SamAccountName = LoginNormalizer.Normalize(user.SamAccountName);
             AdUsers.Add(user);
+            if (!string.IsNullOrWhiteSpace(user.SamAccountName))
+            {
+                userMap[user.SamAccountName] = user;
+            }
         }
+
+        foreach (ComputerItem pc in Computers)
+        {
+            string normalizedCurrent = LoginNormalizer.Normalize(pc.CurrentUserLogin);
+            if (!string.IsNullOrWhiteSpace(normalizedCurrent))
+            {
+                pc.CurrentUserLogin = normalizedCurrent;
+                if (userMap.TryGetValue(normalizedCurrent, out AdUserItem? currentAdUser))
+                {
+                    pc.CurrentUserFullName = currentAdUser.DisplayName;
+                }
+            }
+
+            string? normalizedPinned = LoginNormalizer.NormalizeOrNull(pc.PinnedUserLogin);
+            if (normalizedPinned is not null)
+            {
+                pc.PinnedUserLogin = normalizedPinned;
+                if (userMap.TryGetValue(normalizedPinned, out AdUserItem? pinnedAdUser))
+                {
+                    pc.PinnedUserFullName = pinnedAdUser.DisplayName;
+                }
+            }
+
+            string effectiveLogin = !string.IsNullOrWhiteSpace(pc.PinnedUserLogin)
+                ? pc.PinnedUserLogin
+                : pc.CurrentUserLogin;
+            if (!string.IsNullOrWhiteSpace(effectiveLogin) &&
+                userMap.TryGetValue(effectiveLogin, out AdUserItem? effectiveUser))
+            {
+                pc.IsAdUserLockedOut = effectiveUser.IsLockedOut;
+            }
+        }
+
+        FilteredAdUsersView.Refresh();
 
         string currentOu = SelectedOu;
         AvailableOus.Clear();
@@ -790,10 +962,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void LoadInspectorFromComputer(ComputerItem item)
     {
-        InspectorPinnedUser = item.IsUserPinned && !string.IsNullOrWhiteSpace(item.PinnedUserLogin)
-            ? AdUsers.FirstOrDefault(u =>
-                string.Equals(u.SamAccountName, item.PinnedUserLogin, StringComparison.OrdinalIgnoreCase))
+        string? normalizedPinned = LoginNormalizer.NormalizeOrNull(item.PinnedUserLogin);
+        InspectorPinnedUser = item.IsUserPinned && !string.IsNullOrWhiteSpace(normalizedPinned)
+            ? FindAdUserByLogin(normalizedPinned)
             : null;
+
+        string effectiveLogin = LoginNormalizer.Normalize(
+            !string.IsNullOrWhiteSpace(item.PinnedUserLogin) ? item.PinnedUserLogin : item.CurrentUserLogin);
+        InspectorEffectiveAdUser = InspectorPinnedUser ?? FindAdUserByLogin(effectiveLogin);
+        InspectorUserSearchText = string.Empty;
+        IsUserSearchDropdownOpen = false;
 
         InspectorTeamViewerId = item.TeamViewerId;
         InspectorNote = item.Note;
@@ -812,6 +990,49 @@ public partial class MainViewModel : ObservableObject, IDisposable
         InspectorHasCustomVncPassword = item.HasCustomVncPassword;
         _clearInspectorTvPassword = false;
         _clearInspectorVncPassword = false;
+    }
+
+    private AdUserItem? FindAdUserByLogin(string? login)
+    {
+        string normalized = LoginNormalizer.Normalize(login);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        return AdUsers.FirstOrDefault(u =>
+            string.Equals(LoginNormalizer.Normalize(u.SamAccountName), normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task PersistPinnedUserSelectionAsync(ComputerItem target, AdUserItem user, string normalizedLogin)
+    {
+        try
+        {
+            await _repository.UpdateInspectorFieldsAsync(target);
+            StatusMessage = $"Для {target.HostName} закреплён пользователь: {user.DisplayName} ({normalizedLogin})";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Ошибка сохранения закреплённого пользователя: {ex.Message}";
+        }
+    }
+
+    private bool FilterAdUser(object obj)
+    {
+        if (obj is not AdUserItem user)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(InspectorUserSearchText))
+        {
+            return true;
+        }
+
+        var variants = KeyboardLayoutConverter.GetSearchVariants(InspectorUserSearchText);
+        return KeyboardLayoutConverter.ContainsAnyVariant(user.DisplayName, variants)
+            || KeyboardLayoutConverter.ContainsAnyVariant(user.SamAccountName, variants)
+            || KeyboardLayoutConverter.ContainsAnyVariant(user.Department, variants);
     }
 
     private void ApplyFilters()

@@ -1,4 +1,8 @@
+using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows;
+using System.Windows.Threading;
 using GVRemoteControl.Data;
 using GVRemoteControl.Services;
 using GVRemoteControl.ViewModels;
@@ -8,9 +12,23 @@ namespace GVRemoteControl;
 
 public partial class App : Application
 {
+    private static readonly string CrashLogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GVRemoteControl",
+        "crash.log");
+
+    private static readonly object CrashLogLock = new();
+
     private SingleInstanceService? _singleInstanceService;
     private TrayService? _trayService;
     private MainViewModel? _mainViewModel;
+
+    public App()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -81,9 +99,117 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        DispatcherUnhandledException -= OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+
         _mainViewModel?.Dispose();
         _trayService?.Dispose();
         _singleInstanceService?.Dispose();
         base.OnExit(e);
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("DispatcherUnhandledException", e.Exception);
+
+        string message =
+            $"Произошла непредвиденная ошибка:\n{e.Exception.Message}\n\n" +
+            $"Подробности сохранены в журнал:\n{CrashLogPath}";
+
+        MessageBox.Show(
+            message,
+            "GVRemoteControl — Ошибка приложения",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+
+        if (MainWindow is { IsLoaded: true })
+        {
+            e.Handled = true;
+        }
+        else
+        {
+            e.Handled = true;
+            Shutdown(-1);
+        }
+    }
+
+    private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        Exception? exception = e.ExceptionObject as Exception;
+        WriteCrashLog(
+            $"AppDomain.CurrentDomain.UnhandledException (IsTerminating={e.IsTerminating})",
+            exception,
+            e.ExceptionObject);
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        WriteCrashLog("TaskScheduler.UnobservedTaskException", e.Exception);
+        e.SetObserved();
+    }
+
+    private static void WriteCrashLog(string source, Exception? exception, object? rawExceptionObject = null)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("================================================================================");
+            sb.AppendLine($"Timestamp : {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture)}");
+            sb.AppendLine($"Source    : {source}");
+
+            if (exception is not null)
+            {
+                AppendExceptionDetails(sb, exception, depth: 0);
+            }
+            else
+            {
+                sb.AppendLine($"Exception : {rawExceptionObject?.GetType().FullName ?? "Unknown"}");
+                sb.AppendLine($"Message   : {rawExceptionObject?.ToString() ?? "<null>"}");
+            }
+
+            sb.AppendLine();
+
+            lock (CrashLogLock)
+            {
+                string? directory = Path.GetDirectoryName(CrashLogPath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                File.AppendAllText(CrashLogPath, sb.ToString(), Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // Never allow crash logging failures to trigger secondary unhandled exceptions.
+        }
+    }
+
+    private static void AppendExceptionDetails(StringBuilder sb, Exception exception, int depth)
+    {
+        string prefix = depth == 0 ? "Exception" : $"InnerException[{depth}]";
+        sb.AppendLine($"{prefix} Type    : {exception.GetType().FullName}");
+        sb.AppendLine($"{prefix} Message : {exception.Message}");
+        sb.AppendLine($"{prefix} StackTrace:");
+        sb.AppendLine(string.IsNullOrWhiteSpace(exception.StackTrace)
+            ? "  <no stack trace>"
+            : exception.StackTrace);
+
+        if (exception is AggregateException aggregate && aggregate.InnerExceptions.Count > 1)
+        {
+            for (int i = 0; i < aggregate.InnerExceptions.Count; i++)
+            {
+                sb.AppendLine($"--- AggregateInner[{i}] ---");
+                AppendExceptionDetails(sb, aggregate.InnerExceptions[i], depth + 1);
+            }
+            return;
+        }
+
+        if (exception.InnerException is not null)
+        {
+            AppendExceptionDetails(sb, exception.InnerException, depth + 1);
+        }
     }
 }
