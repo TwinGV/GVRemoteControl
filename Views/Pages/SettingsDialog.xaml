@@ -1,0 +1,266 @@
+<ui:FluentWindow x:Class="GVRemoteControl.Views.Pages.SettingsDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 mc:Ignorable="d"
+                 Title="Настройки GVRemoteControl"
+                 Width="600"
+                 Height="660"
+                 WindowStartupLocation="CenterOwner"
+                 ResizeMode="NoResize"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="Настройки" ShowMaximize="False" ShowMinimize="False" />
+
+        <ScrollViewer Grid.Row="1" Padding="20,12">
+            <StackPanel>
+                <TextBlock Text="Внешний вид и подключение по умолчанию"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8" />
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Тема" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding AvailableThemes}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Метод по умолчанию" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0"
+                                      ItemsSource="{Binding AvailableMethods}"
+                                      SelectedItem="{Binding DefaultConnectMethod, Mode=TwoWay}" />
+                            <ui:Button Grid.Column="1"
+                                       Margin="8,0,0,0"
+                                       Content="Применить ко всем ПК"
+                                       Appearance="Secondary"
+                                       ToolTip="Сбросить индивидуальный метод у всех компьютеров в Default"
+                                       IsEnabled="{Binding IsApplyingToAll, Converter={StaticResource InverseBoolConverter}}"
+                                       Command="{Binding ApplyDefaultMethodToAllCommand}" />
+                        </Grid>
+                        <TextBlock Text="{Binding ApplyAllStatusMessage}"
+                                   FontSize="11"
+                                   Foreground="#22C55E"
+                                   Margin="0,4,0,0"
+                                   Visibility="{Binding ApplyAllStatusMessage, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Приоритет и откат подключений TeamViewer"
+                           FontWeight="SemiBold"
+                           Margin="0,4,0,8" />
+
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Разрешить подключение по TeamViewer ID (если недоступен по имени и IP)"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <ui:ToggleSwitch Grid.Column="1"
+                                         IsChecked="{Binding AllowTeamViewerIdConnection, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Автоматически переключаться на TightVNC, если TeamViewer не отвечает (6 сек)"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <ui:ToggleSwitch Grid.Column="1"
+                                         IsChecked="{Binding EnableTvToVncFallback, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Сворачивать в системный трей при закрытии окна (крестик)"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <ui:ToggleSwitch Grid.Column="1"
+                                         IsChecked="{Binding MinimizeToTrayOnClose, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="Пути к клиентам удалённого доступа"
+                           FontWeight="SemiBold"
+                           Margin="0,4,0,8" />
+
+                <TextBlock Text="VNC Viewer (tvnviewer.exe)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                <ui:TextBox Text="{Binding VncViewerPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                <TextBlock Text="TeamViewer (TeamViewer.exe)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                <ui:TextBox Text="{Binding TeamViewerPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
+
+                <TextBlock Text="Пароли по умолчанию (шифруются DPAPI CurrentUser)"
+                           FontWeight="SemiBold"
+                           Margin="0,4,0,8" />
+
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock Text="Пароль TeamViewer по умолчанию" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="• задан" Margin="6,0,0,0" FontSize="11" Foreground="#22C55E"
+                               Visibility="{Binding HasDefaultTvPassword, Converter={StaticResource BoolToVisConverter}}" />
+                </DockPanel>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:PasswordBox Grid.Column="0"
+                                    Password="{Binding DefaultTvPasswordInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Оставьте пустым, чтобы не менять" />
+                    <ui:Button Grid.Column="1" Margin="6,0,0,0" Appearance="Secondary"
+                               Visibility="{Binding HasDefaultTvPassword, Converter={StaticResource BoolToVisConverter}}"
+                               Command="{Binding ClearDefaultTvPasswordCommand}">
+                        <ui:SymbolIcon Symbol="Dismiss16" />
+                    </ui:Button>
+                </Grid>
+
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock Text="Пароль VNC по умолчанию" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="• задан" Margin="6,0,0,0" FontSize="11" Foreground="#22C55E"
+                               Visibility="{Binding HasDefaultVncPassword, Converter={StaticResource BoolToVisConverter}}" />
+                </DockPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:PasswordBox Grid.Column="0"
+                                    Password="{Binding DefaultVncPasswordInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Оставьте пустым, чтобы не менять" />
+                    <ui:Button Grid.Column="1" Margin="6,0,0,0" Appearance="Secondary"
+                               Visibility="{Binding HasDefaultVncPassword, Converter={StaticResource BoolToVisConverter}}"
+                               Command="{Binding ClearDefaultVncPasswordCommand}">
+                        <ui:SymbolIcon Symbol="Dismiss16" />
+                    </ui:Button>
+                </Grid>
+
+                <TextBlock Text="Active Directory и сканирование сети"
+                           FontWeight="SemiBold"
+                           Margin="0,4,0,8" />
+
+                <TextBlock Text="Подсеть (CIDR)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                <ui:TextBox Text="{Binding SubnetCidr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Домен AD (пусто = текущий)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding AdDomain, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Текущий домен Windows" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Base DN (пусто = RootDSE)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding AdSearchBaseDn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Авто из RootDSE" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Таймаут Ping (мс)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding PingTimeoutMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Таймаут портов (мс)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding PortCheckTimeoutMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Потоков сканирования (1–128)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding ScanConcurrencyLimit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Автоскан, сек (0 = выкл.)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding AutoScanIntervalSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="Отмена"
+                           Appearance="Secondary"
+                           Margin="0,0,8,0"
+                           Command="{Binding CancelCommand}" />
+                <ui:Button Content="Сохранить"
+                           Appearance="Primary"
+                           Command="{Binding SaveCommand}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

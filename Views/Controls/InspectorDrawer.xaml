@@ -1,0 +1,280 @@
+<UserControl x:Class="GVRemoteControl.Views.Controls.InspectorDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             mc:Ignorable="d"
+             d:DesignHeight="680"
+             d:DesignWidth="360">
+
+    <Border Width="360"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            BorderThickness="1,0,0,0"
+            Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="10"
+                                 Height="10"
+                                 Margin="0,0,8,0"
+                                 Fill="{Binding SelectedComputer.IsOnline, Converter={StaticResource OnlineStatusBrushConverter}}" />
+                        <TextBlock Text="{Binding SelectedComputer.HostName}"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding SelectedComputer.IpAddress}"
+                               Margin="18,2,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{Binding SelectedComputer.OuPath}"
+                               Margin="18,2,0,0"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding SelectedComputer.OuPath}"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                </StackPanel>
+
+                <ui:Button Grid.Column="1"
+                           VerticalAlignment="Top"
+                           Appearance="Transparent"
+                           Padding="6"
+                           ToolTip="Закрыть инспектор"
+                           Command="{Binding CloseInspectorCommand}">
+                    <ui:SymbolIcon Symbol="Dismiss20" />
+                </ui:Button>
+            </Grid>
+
+            <!-- Scrollable Form -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                <StackPanel>
+                    <!-- Refresh Single PC Button -->
+                    <ui:Button HorizontalAlignment="Stretch"
+                               Appearance="Secondary"
+                               Margin="0,0,0,10"
+                               Command="{Binding RefreshSelectedComputerCommand}"
+                               IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                               ToolTip="Опросить IP, MAC, порты 5900/5938 и активного пользователя (F5)">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowClockwise16" Margin="0,0,8,0" />
+                            <TextBlock Text="Обновить этот ПК" />
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- Favorite toggle -->
+                    <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:SymbolIcon Symbol="Star20" Margin="0,0,8,0" />
+                                <TextBlock Text="Избранный компьютер"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1"
+                                             IsChecked="{Binding InspectorIsFavorite, Mode=TwoWay}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Pinned User -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Закреплённый основной пользователь"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="• вручную"
+                                   Margin="6,0,0,0"
+                                   FontSize="11"
+                                   Foreground="#22C55E"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding SelectedComputer.IsUserPinned, Converter={StaticResource BoolToVisConverter}}" />
+                    </DockPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="0"
+                                  ItemsSource="{Binding AdUsers}"
+                                  SelectedItem="{Binding InspectorPinnedUser, Mode=TwoWay}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  ToolTip="Закреплённый пользователь имеет приоритет над активной сессией" />
+                        <ui:Button Grid.Column="1"
+                                   Margin="6,0,0,0"
+                                   Appearance="Secondary"
+                                   ToolTip="Сбросить закреплённого пользователя"
+                                   Command="{Binding ClearPinnedUserCommand}">
+                            <ui:SymbolIcon Symbol="Dismiss16" />
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Unlock AD Account -->
+                    <ui:Button HorizontalAlignment="Stretch"
+                               Appearance="Caution"
+                               Margin="0,0,0,12"
+                               Visibility="{Binding SelectedComputer.IsAdUserLockedOut, Converter={StaticResource BoolToVisConverter}}"
+                               Command="{Binding UnlockSelectedUserCommand}"
+                               ToolTip="Разблокировать учётную запись пользователя в Active Directory">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="LockOpen16" Margin="0,0,8,0" />
+                            <TextBlock Text="Разблокировать УЗ" />
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- TeamViewer ID -->
+                    <TextBlock Text="TeamViewer ID"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Margin="0,0,0,6" />
+                    <ui:TextBox Text="{Binding InspectorTeamViewerId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="Например: 1 245 890 312"
+                                Margin="0,0,0,12" />
+
+                    <!-- Preferred Method -->
+                    <TextBlock Text="Способ подключения по умолчанию (1 клик)"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Margin="0,0,0,6" />
+                    <ComboBox ItemsSource="{Binding AvailablePreferredMethods}"
+                              DisplayMemberPath="DisplayName"
+                              SelectedValuePath="Value"
+                              SelectedValue="{Binding InspectorPreferredMethod, Mode=TwoWay}"
+                              Margin="0,0,0,12" />
+
+                    <!-- Individual TV Password -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Индивидуальный пароль TeamViewer"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="• задан"
+                                   Margin="6,0,0,0"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#22C55E"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding InspectorHasCustomTvPassword, Converter={StaticResource BoolToVisConverter}}" />
+                    </DockPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:PasswordBox Grid.Column="0"
+                                        Password="{Binding InspectorTvPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PlaceholderText="Введите новый пароль (DPAPI)" />
+                        <ui:Button Grid.Column="1"
+                                   Margin="6,0,0,0"
+                                   Appearance="Secondary"
+                                   ToolTip="Удалить индивидуальный пароль TV"
+                                   Visibility="{Binding InspectorHasCustomTvPassword, Converter={StaticResource BoolToVisConverter}}"
+                                   Command="{Binding ClearInspectorTvPasswordCommand}">
+                            <ui:SymbolIcon Symbol="Dismiss16" />
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Individual VNC Password -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Индивидуальный пароль VNC"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="• задан"
+                                   Margin="6,0,0,0"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#22C55E"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding InspectorHasCustomVncPassword, Converter={StaticResource BoolToVisConverter}}" />
+                    </DockPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:PasswordBox Grid.Column="0"
+                                        Password="{Binding InspectorVncPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PlaceholderText="Введите новый пароль (DPAPI)" />
+                        <ui:Button Grid.Column="1"
+                                   Margin="6,0,0,0"
+                                   Appearance="Secondary"
+                                   ToolTip="Удалить индивидуальный пароль VNC"
+                                   Visibility="{Binding InspectorHasCustomVncPassword, Converter={StaticResource BoolToVisConverter}}"
+                                   Command="{Binding ClearInspectorVncPasswordCommand}">
+                            <ui:SymbolIcon Symbol="Dismiss16" />
+                        </ui:Button>
+                    </Grid>
+
+                    <!-- Note -->
+                    <TextBlock Text="Заметка"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Margin="0,0,0,6" />
+                    <ui:TextBox Text="{Binding InspectorNote, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                MinHeight="88"
+                                VerticalContentAlignment="Top"
+                                PlaceholderText="Комментарий администратора, особенности ПО или расположения..."
+                                Margin="0,0,0,8" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Actions -->
+            <Grid Grid.Row="2" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ui:Button Grid.Column="0"
+                           Appearance="Primary"
+                           HorizontalAlignment="Stretch"
+                           Command="{Binding SaveInspectorCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Save20" Margin="0,0,8,0" />
+                        <TextBlock Text="Сохранить" />
+                    </StackPanel>
+                </ui:Button>
+
+                <ui:Button Grid.Column="1"
+                           Margin="8,0,0,0"
+                           Appearance="Secondary"
+                           ToolTip="Подключиться"
+                           Command="{Binding ConnectDefaultCommand}"
+                           CommandParameter="{Binding SelectedComputer}">
+                    <ui:SymbolIcon Symbol="PlugConnected20" />
+                </ui:Button>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

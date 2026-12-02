@@ -1,0 +1,34 @@
+<Application x:Class="GVRemoteControl.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:helpers="clr-namespace:GVRemoteControl.Helpers">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <helpers:InverseBoolConverter x:Key="InverseBoolConverter" />
+            <helpers:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
+            <helpers:BoolToVisibilityConverter x:Key="InverseBoolToVisConverter" Invert="True" />
+            <helpers:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVisConverter" />
+
+            <helpers:BoolToBrushConverter x:Key="OnlineStatusBrushConverter"
+                                          TrueBrush="#22C55E"
+                                          FalseBrush="#64748B" />
+            <helpers:BoolToBrushConverter x:Key="PortStatusBrushConverter"
+                                          TrueBrush="#16A34A"
+                                          FalseBrush="#475569" />
+            <helpers:BoolToBrushConverter x:Key="FavoriteBrushConverter"
+                                          TrueBrush="#F59E0B"
+                                          FalseBrush="#64748B" />
+
+            <helpers:SessionStatusToBrushConverter x:Key="SessionStatusBrushConverter" />
+            <helpers:BoolToControlAppearanceConverter x:Key="BoolToAppearanceConverter" />
+            <helpers:ThemeToSymbolConverter x:Key="ThemeToSymbolConverter" />
+            <helpers:FavoriteToSymbolConverter x:Key="FavoriteToSymbolConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
