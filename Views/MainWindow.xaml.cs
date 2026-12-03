@@ -1,8 +1,13 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using System.Windows.Threading;
+using GVRemoteControl.Models;
 using GVRemoteControl.Services;
 using GVRemoteControl.ViewModels;
 using Wpf.Ui.Controls;
@@ -14,6 +19,8 @@ public partial class MainWindow : FluentWindow
     private readonly MainViewModel _viewModel;
     private readonly LocalConfigService _localConfigService;
     private readonly GlobalHotkeyService _hotkeyService = new();
+    private readonly DispatcherTimer _inspectorOpenTimer;
+    private ComputerItem? _pendingInspectorComputer;
     private bool _allowClose;
     private bool _pendingRestoreMaximized;
     private bool _hasBeenShownOrLoaded;
@@ -24,6 +31,12 @@ public partial class MainWindow : FluentWindow
         _viewModel = viewModel;
         _localConfigService = localConfigService;
         DataContext = viewModel;
+
+        _inspectorOpenTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(230)
+        };
+        _inspectorOpenTimer.Tick += InspectorOpenTimer_Tick;
 
         RestoreWindowGeometry();
 
@@ -212,6 +225,8 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        CancelPendingInspectorOpen();
+        _inspectorOpenTimer.Tick -= InspectorOpenTimer_Tick;
         _hotkeyService.Dispose();
         base.OnClosed(e);
     }
@@ -273,8 +288,104 @@ public partial class MainWindow : FluentWindow
     {
         if (e.Key == Key.Enter && _viewModel.SelectedComputer is not null)
         {
+            CancelPendingInspectorOpen();
             e.Handled = true;
             _viewModel.ConnectDefaultCommand.Execute(_viewModel.SelectedComputer);
         }
+    }
+
+    private void ComputersGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+        {
+            CancelPendingInspectorOpen();
+            return;
+        }
+
+        (DataGridRow? row, bool isExcludedControl) = InspectRowHitTarget(source);
+        if (row is null || isExcludedControl || row.Item is not ComputerItem computer)
+        {
+            CancelPendingInspectorOpen();
+            return;
+        }
+
+        if (e.ClickCount >= 2)
+        {
+            CancelPendingInspectorOpen();
+            e.Handled = true;
+            _viewModel.ConnectDefaultCommand.Execute(computer);
+            return;
+        }
+
+        if (e.ClickCount == 1)
+        {
+            _pendingInspectorComputer = computer;
+            _inspectorOpenTimer.Stop();
+            _inspectorOpenTimer.Start();
+        }
+    }
+
+    private void InspectorOpenTimer_Tick(object? sender, EventArgs e)
+    {
+        _inspectorOpenTimer.Stop();
+        ComputerItem? target = _pendingInspectorComputer;
+        _pendingInspectorComputer = null;
+
+        if (target is not null)
+        {
+            _viewModel.OpenInspectorCommand.Execute(target);
+        }
+    }
+
+    private void CancelPendingInspectorOpen()
+    {
+        _inspectorOpenTimer.Stop();
+        _pendingInspectorComputer = null;
+    }
+
+    private static (DataGridRow? Row, bool IsExcludedControl) InspectRowHitTarget(DependencyObject? source)
+    {
+        bool isExcluded = false;
+        DependencyObject? current = source;
+
+        while (current is not null)
+        {
+            if (current is ButtonBase
+                or SplitButton
+                or MenuBase
+                or System.Windows.Controls.MenuItem
+                or ComboBox
+                or ComboBoxItem
+                or ScrollBar
+                or Thumb
+                or DataGridColumnHeader)
+            {
+                isExcluded = true;
+            }
+
+            if (current is DataGridRow row)
+            {
+                return (row, isExcluded);
+            }
+
+            current = GetParentObject(current);
+        }
+
+        return (null, isExcluded);
+    }
+
+    private static DependencyObject? GetParentObject(DependencyObject child)
+    {
+        if (child is Visual or Visual3D)
+        {
+            return VisualTreeHelper.GetParent(child);
+        }
+
+        if (child is FrameworkContentElement fce)
+        {
+            return fce.Parent;
+        }
+
+        return LogicalTreeHelper.GetParent(child);
     }
 }

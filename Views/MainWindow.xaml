@@ -202,12 +202,90 @@
                              AlternatingRowBackground="Transparent"
                              Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                              HorizontalGridLinesBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                             PreviewKeyDown="ComputersGrid_PreviewKeyDown">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             PreviewKeyDown="ComputersGrid_PreviewKeyDown"
+                             PreviewMouseLeftButtonDown="ComputersGrid_PreviewMouseLeftButtonDown">
+                    <ui:DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource DefaultUiDataGridCellStyle}">
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        </Style>
+                    </ui:DataGrid.CellStyle>
                     <ui:DataGrid.RowStyle>
                         <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
                             <Setter Property="Background" Value="Transparent" />
                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,2,0,2" />
                             <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="DataGridRow">
+                                        <Border x:Name="DGR_Border"
+                                                Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="4"
+                                                SnapsToDevicePixels="True">
+                                            <Grid>
+                                                <SelectiveScrollingGrid>
+                                                    <SelectiveScrollingGrid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </SelectiveScrollingGrid.ColumnDefinitions>
+                                                    <SelectiveScrollingGrid.RowDefinitions>
+                                                        <RowDefinition Height="*" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </SelectiveScrollingGrid.RowDefinitions>
+                                                    <DataGridRowHeader Grid.Row="0"
+                                                                       Grid.Column="0"
+                                                                       SelectiveScrollingGrid.SelectiveScrollingOrientation="Vertical"
+                                                                       Visibility="{Binding HeadersVisibility, ConverterParameter={x:Static DataGridHeadersVisibility.Row}, Converter={x:Static DataGrid.HeadersVisibilityConverter}, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" />
+                                                    <DataGridCellsPresenter Grid.Row="0"
+                                                                            Grid.Column="1"
+                                                                            ItemsPanel="{TemplateBinding ItemsPanel}"
+                                                                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                                    <DataGridDetailsPresenter Grid.Row="1"
+                                                                              Grid.Column="1"
+                                                                              SelectiveScrollingGrid.SelectiveScrollingOrientation="{Binding AreRowDetailsFrozen, ConverterParameter={x:Static SelectiveScrollingOrientation.Vertical}, Converter={x:Static DataGrid.RowDetailsScrollingConverter}, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"
+                                                                              Visibility="{TemplateBinding DetailsVisibility}" />
+                                                </SelectiveScrollingGrid>
+                                                <Rectangle x:Name="ActiveRectangle"
+                                                           Width="3"
+                                                           Height="20"
+                                                           RadiusX="1.5"
+                                                           RadiusY="1.5"
+                                                           HorizontalAlignment="Left"
+                                                           VerticalAlignment="Center"
+                                                           IsHitTestVisible="False"
+                                                           Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                                           Visibility="Collapsed" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="AlternationIndex" Value="0">
+                                                <Setter TargetName="DGR_Border" Property="Background" Value="{Binding RowBackground, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" />
+                                            </Trigger>
+                                            <Trigger Property="AlternationIndex" Value="1">
+                                                <Setter TargetName="DGR_Border" Property="Background" Value="{Binding AlternatingRowBackground, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" />
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsEnabled" Value="True" />
+                                                    <Condition Property="IsMouseOver" Value="True" />
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource ListViewItemBackgroundPointerOver}" />
+                                            </MultiTrigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ActiveRectangle" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource ListViewItemBackgroundPointerOver}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -287,21 +365,28 @@
                         </DataGridTemplateColumn>
 
                         <!-- Computer Name + Clickable IP -->
-                        <DataGridTemplateColumn Header="Компьютер / IP" Width="210" SortMemberPath="HostName">
+                        <DataGridTemplateColumn Header="Компьютер / IP" Width="1.1*" MinWidth="150" SortMemberPath="HostName">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center" Margin="6,2">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding HostName}"
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding HostName}"
                                                        FontWeight="SemiBold"
                                                        FontSize="13"
+                                                       TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                            <TextBlock Text="{Binding Department, StringFormat=' • {0}'}"
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Department, StringFormat=' • {0}'}"
                                                        FontSize="11"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                                        </StackPanel>
+                                        </Grid>
                                         <ui:Button Padding="0,1"
                                                    Margin="0,2,0,0"
                                                    HorizontalAlignment="Left"
@@ -314,6 +399,7 @@
                                                 <TextBlock Text="{Binding IpAddress}"
                                                            FontSize="12"
                                                            FontFamily="Consolas"
+                                                           TextTrimming="CharacterEllipsis"
                                                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                                 <ui:SymbolIcon Symbol="Copy16"
                                                                FontSize="12"
@@ -327,19 +413,28 @@
                         </DataGridTemplateColumn>
 
                         <!-- User FullName + Login + Session Badge + AD Lock Icon -->
-                        <DataGridTemplateColumn Header="Пользователь и сессия" Width="*" MinWidth="280" SortMemberPath="DisplayUserFullName">
+                        <DataGridTemplateColumn Header="Пользователь и сессия" Width="2*" MinWidth="180" SortMemberPath="DisplayUserFullName">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center" Margin="6,2">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding DisplayUserFullName}"
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding DisplayUserFullName}"
                                                        FontWeight="Medium"
                                                        FontSize="13"
+                                                       TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
 
-                                            <Border CornerRadius="4"
+                                            <Border Grid.Column="1"
+                                                    CornerRadius="4"
                                                     Padding="5,1"
                                                     Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
                                                     Background="{DynamicResource ControlFillColorSecondaryBrush}"
                                                     Visibility="{Binding IsUserPinned, Converter={StaticResource BoolToVisConverter}}">
                                                 <TextBlock Text="Закреплён"
@@ -347,23 +442,34 @@
                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                             </Border>
 
-                                            <ui:SymbolIcon Symbol="LockClosed16"
+                                            <ui:SymbolIcon Grid.Column="2"
+                                                           Symbol="LockClosed16"
                                                            Margin="8,0,0,0"
+                                                           VerticalAlignment="Center"
                                                            Foreground="#EF4444"
                                                            ToolTip="Учётная запись AD заблокирована!"
                                                            Visibility="{Binding IsAdUserLockedOut, Converter={StaticResource BoolToVisConverter}}" />
-                                        </StackPanel>
+                                        </Grid>
 
-                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding DisplayUserLogin}"
+                                        <Grid Margin="0,3,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding DisplayUserLogin}"
                                                        FontSize="11"
                                                        FontFamily="Consolas"
                                                        VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                            <Border CornerRadius="4"
+                                            <Border Grid.Column="1"
+                                                    CornerRadius="4"
                                                     Padding="6,1"
                                                     Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
                                                     Background="{Binding UserSessionStatus, Converter={StaticResource SessionStatusBrushConverter}}">
                                                 <TextBlock Text="{Binding SessionStatusLabel}"
                                                            FontSize="10"
@@ -371,22 +477,22 @@
                                                            Foreground="White" />
                                             </Border>
 
-                                            <TextBlock Text="{Binding Note}"
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding Note}"
                                                        Margin="10,0,0,0"
                                                        FontSize="11"
-                                                       MaxWidth="240"
                                                        TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                                        ToolTip="{Binding Note}" />
-                                        </StackPanel>
+                                        </Grid>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
                         <!-- TV & VNC Ports -->
-                        <DataGridTemplateColumn Header="Порты" Width="118">
+                        <DataGridTemplateColumn Header="Порты" Width="112">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal"
@@ -417,13 +523,14 @@
                         </DataGridTemplateColumn>
 
                         <!-- 1-Click Connect SplitButton -->
-                        <DataGridTemplateColumn Header="Действие" Width="196">
+                        <DataGridTemplateColumn Header="Действие" Width="194">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <ui:SplitButton HorizontalAlignment="Center"
+                                    <ui:SplitButton Width="176"
+                                                    HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
                                                     Appearance="Primary"
-                                                    Padding="10,5"
+                                                    Padding="8,5"
                                                     IsEnabled="{Binding IsConnecting, Converter={StaticResource InverseBoolConverter}}"
                                                     ToolTip="{Binding ConnectButtonToolTip}"
                                                     ToolTipService.ShowOnDisabled="True"
@@ -431,17 +538,16 @@
                                                     Command="{Binding DataContext.ConnectDefaultCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}">
                                         <ui:SplitButton.Content>
-                                            <Grid>
+                                            <Grid Width="132">
                                                 <StackPanel Orientation="Horizontal"
+                                                            HorizontalAlignment="Center"
                                                             VerticalAlignment="Center"
                                                             Visibility="{Binding IsConnecting, Converter={StaticResource InverseBoolToVisConverter}}">
-                                                    <ui:SymbolIcon Symbol="PlugConnected16"
-                                                                   Margin="0,0,6,0"
-                                                                   VerticalAlignment="Center" />
                                                     <TextBlock Text="Подключить"
                                                                VerticalAlignment="Center" />
-                                                    <Border Margin="6,0,0,0"
-                                                            Padding="5,1"
+                                                    <Border Margin="8,0,0,0"
+                                                            Padding="6,1"
+                                                            MinWidth="34"
                                                             CornerRadius="4"
                                                             VerticalAlignment="Center"
                                                             Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
@@ -450,12 +556,14 @@
                                                         <TextBlock Text="{Binding EffectiveProtocolBadge}"
                                                                    FontSize="10"
                                                                    FontWeight="SemiBold"
+                                                                   HorizontalAlignment="Center"
                                                                    VerticalAlignment="Center"
                                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                                     </Border>
                                                 </StackPanel>
 
                                                 <StackPanel Orientation="Horizontal"
+                                                            HorizontalAlignment="Center"
                                                             VerticalAlignment="Center"
                                                             Visibility="{Binding IsConnecting, Converter={StaticResource BoolToVisConverter}}">
                                                     <ui:ProgressRing Width="14"

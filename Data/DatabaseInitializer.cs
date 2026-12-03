@@ -175,6 +175,7 @@ public sealed class DatabaseInitializer
                 SamAccountName TEXT NOT NULL UNIQUE,
                 DisplayName TEXT NOT NULL DEFAULT '',
                 Department TEXT NOT NULL DEFAULT '',
+                Company TEXT NOT NULL DEFAULT '',
                 Title TEXT NOT NULL DEFAULT '',
                 Email TEXT NOT NULL DEFAULT '',
                 TelephoneNumber TEXT NOT NULL DEFAULT '',
@@ -217,6 +218,7 @@ public sealed class DatabaseInitializer
                 DefaultConnectMethod TEXT NOT NULL DEFAULT 'VNC',
                 AllowTeamViewerIdConnection INTEGER NOT NULL DEFAULT 0,
                 EnableTvToVncFallback INTEGER NOT NULL DEFAULT 1,
+                TeamViewerWaitSeconds INTEGER NOT NULL DEFAULT 10,
                 MinimizeToTrayOnClose INTEGER NOT NULL DEFAULT 1,
                 UpdatedAtUtc TEXT NOT NULL
             );
@@ -296,6 +298,10 @@ public sealed class DatabaseInitializer
             "ALTER TABLE AdUsers ADD COLUMN TelephoneNumber TEXT NOT NULL DEFAULT '';",
             null,
             cancellationToken);
+        await EnsureColumnAsync(connection, "AdUsers", "Company",
+            "ALTER TABLE AdUsers ADD COLUMN Company TEXT NOT NULL DEFAULT '';",
+            null,
+            cancellationToken);
         await EnsureColumnAsync(connection, "AdUsers", "IsPasswordExpired",
             "ALTER TABLE AdUsers ADD COLUMN IsPasswordExpired INTEGER NOT NULL DEFAULT 0;",
             null,
@@ -312,6 +318,10 @@ public sealed class DatabaseInitializer
             cancellationToken);
         await EnsureColumnAsync(connection, "AppSettings", "EnableTvToVncFallback",
             "ALTER TABLE AppSettings ADD COLUMN EnableTvToVncFallback INTEGER NOT NULL DEFAULT 1;",
+            null,
+            cancellationToken);
+        await EnsureColumnAsync(connection, "AppSettings", "TeamViewerWaitSeconds",
+            "ALTER TABLE AppSettings ADD COLUMN TeamViewerWaitSeconds INTEGER NOT NULL DEFAULT 10;",
             null,
             cancellationToken);
         await EnsureColumnAsync(connection, "AppSettings", "MinimizeToTrayOnClose",
@@ -366,12 +376,12 @@ public sealed class DatabaseInitializer
                 Id, Theme, DefaultTvPasswordEncrypted, DefaultVncPasswordEncrypted,
                 VncViewerPath, TeamViewerPath, SubnetCidr, AdDomain, AdSearchBaseDn,
                 PingTimeoutMs, PortCheckTimeoutMs, ScanConcurrencyLimit, AutoScanIntervalSeconds,
-                DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, MinimizeToTrayOnClose, UpdatedAtUtc
+                DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, TeamViewerWaitSeconds, MinimizeToTrayOnClose, UpdatedAtUtc
             ) VALUES (
                 1, @Theme, '', '',
                 @VncViewerPath, @TeamViewerPath, @SubnetCidr, @AdDomain, @AdSearchBaseDn,
                 400, 350, 32, 300,
-                'VNC', 0, 1, 1, @UpdatedAtUtc
+                'VNC', 0, 1, 10, 1, @UpdatedAtUtc
             );
             """;
 

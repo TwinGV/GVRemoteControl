@@ -98,20 +98,45 @@
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12,10"
-                        Margin="0,0,0,12">
+                        Margin="0,0,0,8">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0"
-                                   Text="Автоматически переключаться на TightVNC, если TeamViewer не отвечает (6 сек)"
+                                   Text="Автоматически переключаться на TightVNC, если TeamViewer не отвечает"
                                    TextWrapping="Wrap"
                                    VerticalAlignment="Center"
                                    Margin="0,0,12,0"
                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                         <ui:ToggleSwitch Grid.Column="1"
                                          IsChecked="{Binding EnableTvToVncFallback, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Ожидание TeamViewer перед fallback на VNC (сек)"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Text="Допустимый диапазон: 2–60 сек (по умолчанию 10)"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ui:TextBox Grid.Column="1"
+                                    Width="90"
+                                    Text="{Binding TeamViewerWaitSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                 </Border>
 

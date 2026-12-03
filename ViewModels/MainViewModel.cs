@@ -265,6 +265,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         LoadInspectorFromComputer(value);
+    }
+
+    [RelayCommand]
+    private void OpenInspector(ComputerItem? item)
+    {
+        ComputerItem? target = item ?? SelectedComputer;
+        if (target is null)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(SelectedComputer, target))
+        {
+            SelectedComputer = target;
+        }
+        else
+        {
+            LoadInspectorFromComputer(target);
+        }
+
         IsInspectorOpen = true;
     }
 

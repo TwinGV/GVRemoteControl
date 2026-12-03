@@ -338,15 +338,16 @@ public sealed class ComputerRepository
 
             const string upsertUserSql = """
                 INSERT INTO AdUsers (
-                    SamAccountName, DisplayName, Department, Title, Email, TelephoneNumber,
+                    SamAccountName, DisplayName, Department, Company, Title, Email, TelephoneNumber,
                     OrganizationalUnit, IsEnabled, IsLockedOut, IsPasswordExpired, LastLogonComputer, SyncedAtUtc
                 ) VALUES (
-                    @SamAccountName, @DisplayName, @Department, @Title, @Email, @TelephoneNumber,
+                    @SamAccountName, @DisplayName, @Department, @Company, @Title, @Email, @TelephoneNumber,
                     @OrganizationalUnit, @IsEnabled, @IsLockedOut, @IsPasswordExpired, @LastLogonComputer, @SyncedAtUtc
                 )
                 ON CONFLICT(SamAccountName) DO UPDATE SET
                     DisplayName = excluded.DisplayName,
                     Department = excluded.Department,
+                    Company = excluded.Company,
                     Title = excluded.Title,
                     Email = excluded.Email,
                     TelephoneNumber = excluded.TelephoneNumber,
@@ -385,6 +386,7 @@ public sealed class ComputerRepository
                 userCmd.Parameters.AddWithValue("@SamAccountName", normalizedSam);
                 userCmd.Parameters.AddWithValue("@DisplayName", user.DisplayName);
                 userCmd.Parameters.AddWithValue("@Department", user.Department);
+                userCmd.Parameters.AddWithValue("@Company", user.Company);
                 userCmd.Parameters.AddWithValue("@Title", user.Title);
                 userCmd.Parameters.AddWithValue("@Email", user.Email);
                 userCmd.Parameters.AddWithValue("@TelephoneNumber", user.TelephoneNumber);
@@ -547,7 +549,7 @@ public sealed class ComputerRepository
     public async Task<List<AdUserItem>> GetAllAdUsersAsync(CancellationToken cancellationToken = default)
     {
         const string sql = """
-            SELECT Id, SamAccountName, DisplayName, Department, Title, Email, TelephoneNumber,
+            SELECT Id, SamAccountName, DisplayName, Department, Company, Title, Email, TelephoneNumber,
                    OrganizationalUnit, IsEnabled, IsLockedOut, IsPasswordExpired, LastLogonComputer, SyncedAtUtc
             FROM AdUsers
             ORDER BY DisplayName ASC, SamAccountName ASC;
@@ -572,15 +574,16 @@ public sealed class ComputerRepository
     {
         const string sql = """
             INSERT INTO AdUsers (
-                SamAccountName, DisplayName, Department, Title, Email, TelephoneNumber,
+                SamAccountName, DisplayName, Department, Company, Title, Email, TelephoneNumber,
                 OrganizationalUnit, IsEnabled, IsLockedOut, IsPasswordExpired, LastLogonComputer, SyncedAtUtc
             ) VALUES (
-                @SamAccountName, @DisplayName, @Department, @Title, @Email, @TelephoneNumber,
+                @SamAccountName, @DisplayName, @Department, @Company, @Title, @Email, @TelephoneNumber,
                 @OrganizationalUnit, @IsEnabled, @IsLockedOut, @IsPasswordExpired, @LastLogonComputer, @SyncedAtUtc
             )
             ON CONFLICT(SamAccountName) DO UPDATE SET
                 DisplayName = excluded.DisplayName,
                 Department = excluded.Department,
+                Company = excluded.Company,
                 Title = excluded.Title,
                 Email = excluded.Email,
                 TelephoneNumber = excluded.TelephoneNumber,
@@ -608,6 +611,7 @@ public sealed class ComputerRepository
         cmd.Parameters.AddWithValue("@SamAccountName", normalizedSam);
         cmd.Parameters.AddWithValue("@DisplayName", user.DisplayName);
         cmd.Parameters.AddWithValue("@Department", user.Department);
+        cmd.Parameters.AddWithValue("@Company", user.Company);
         cmd.Parameters.AddWithValue("@Title", user.Title);
         cmd.Parameters.AddWithValue("@Email", user.Email);
         cmd.Parameters.AddWithValue("@TelephoneNumber", user.TelephoneNumber);
@@ -695,7 +699,7 @@ public sealed class ComputerRepository
             SELECT Id, Theme, DefaultTvPasswordEncrypted, DefaultVncPasswordEncrypted,
                    VncViewerPath, TeamViewerPath, SubnetCidr, AdDomain, AdSearchBaseDn,
                    PingTimeoutMs, PortCheckTimeoutMs, ScanConcurrencyLimit, AutoScanIntervalSeconds,
-                   DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, MinimizeToTrayOnClose, UpdatedAtUtc
+                   DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, TeamViewerWaitSeconds, MinimizeToTrayOnClose, UpdatedAtUtc
             FROM AppSettings
             WHERE Id = 1;
             """;
@@ -729,8 +733,9 @@ public sealed class ComputerRepository
             DefaultConnectMethod = reader.GetString(13),
             AllowTeamViewerIdConnection = reader.GetInt64(14) != 0,
             EnableTvToVncFallback = reader.GetInt64(15) != 0,
-            MinimizeToTrayOnClose = reader.GetInt64(16) != 0,
-            UpdatedAtUtc = ParseUtc(reader.GetString(17)) ?? DateTime.UtcNow
+            TeamViewerWaitSeconds = AppSettings.NormalizeTeamViewerWaitSeconds(reader.GetInt32(16)),
+            MinimizeToTrayOnClose = reader.GetInt64(17) != 0,
+            UpdatedAtUtc = ParseUtc(reader.GetString(18)) ?? DateTime.UtcNow
         };
     }
 
@@ -741,12 +746,12 @@ public sealed class ComputerRepository
                 Id, Theme, DefaultTvPasswordEncrypted, DefaultVncPasswordEncrypted,
                 VncViewerPath, TeamViewerPath, SubnetCidr, AdDomain, AdSearchBaseDn,
                 PingTimeoutMs, PortCheckTimeoutMs, ScanConcurrencyLimit, AutoScanIntervalSeconds,
-                DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, MinimizeToTrayOnClose, UpdatedAtUtc
+                DefaultConnectMethod, AllowTeamViewerIdConnection, EnableTvToVncFallback, TeamViewerWaitSeconds, MinimizeToTrayOnClose, UpdatedAtUtc
             ) VALUES (
                 1, @Theme, @DefaultTvPasswordEncrypted, @DefaultVncPasswordEncrypted,
                 @VncViewerPath, @TeamViewerPath, @SubnetCidr, @AdDomain, @AdSearchBaseDn,
                 @PingTimeoutMs, @PortCheckTimeoutMs, @ScanConcurrencyLimit, @AutoScanIntervalSeconds,
-                @DefaultConnectMethod, @AllowTeamViewerIdConnection, @EnableTvToVncFallback, @MinimizeToTrayOnClose, @UpdatedAtUtc
+                @DefaultConnectMethod, @AllowTeamViewerIdConnection, @EnableTvToVncFallback, @TeamViewerWaitSeconds, @MinimizeToTrayOnClose, @UpdatedAtUtc
             )
             ON CONFLICT(Id) DO UPDATE SET
                 Theme = excluded.Theme,
@@ -764,6 +769,7 @@ public sealed class ComputerRepository
                 DefaultConnectMethod = excluded.DefaultConnectMethod,
                 AllowTeamViewerIdConnection = excluded.AllowTeamViewerIdConnection,
                 EnableTvToVncFallback = excluded.EnableTvToVncFallback,
+                TeamViewerWaitSeconds = excluded.TeamViewerWaitSeconds,
                 MinimizeToTrayOnClose = excluded.MinimizeToTrayOnClose,
                 UpdatedAtUtc = excluded.UpdatedAtUtc;
             """;
@@ -789,6 +795,7 @@ public sealed class ComputerRepository
         cmd.Parameters.AddWithValue("@DefaultConnectMethod", settings.DefaultConnectMethod);
         cmd.Parameters.AddWithValue("@AllowTeamViewerIdConnection", settings.AllowTeamViewerIdConnection ? 1 : 0);
         cmd.Parameters.AddWithValue("@EnableTvToVncFallback", settings.EnableTvToVncFallback ? 1 : 0);
+        cmd.Parameters.AddWithValue("@TeamViewerWaitSeconds", AppSettings.NormalizeTeamViewerWaitSeconds(settings.TeamViewerWaitSeconds));
         cmd.Parameters.AddWithValue("@MinimizeToTrayOnClose", settings.MinimizeToTrayOnClose ? 1 : 0);
         cmd.Parameters.AddWithValue("@UpdatedAtUtc", settings.UpdatedAtUtc.ToString("O"));
 
@@ -865,15 +872,16 @@ public sealed class ComputerRepository
             SamAccountName = reader.GetString(1),
             DisplayName = reader.GetString(2),
             Department = reader.GetString(3),
-            Title = reader.GetString(4),
-            Email = reader.GetString(5),
-            TelephoneNumber = reader.GetString(6),
-            OrganizationalUnit = reader.GetString(7),
-            IsEnabled = reader.GetInt64(8) != 0,
-            IsLockedOut = reader.GetInt64(9) != 0,
-            IsPasswordExpired = reader.GetInt64(10) != 0,
-            LastLogonComputer = reader.GetString(11),
-            SyncedAtUtc = ParseUtc(reader.GetString(12)) ?? DateTime.UtcNow
+            Company = reader.GetString(4),
+            Title = reader.GetString(5),
+            Email = reader.GetString(6),
+            TelephoneNumber = reader.GetString(7),
+            OrganizationalUnit = reader.GetString(8),
+            IsEnabled = reader.GetInt64(9) != 0,
+            IsLockedOut = reader.GetInt64(10) != 0,
+            IsPasswordExpired = reader.GetInt64(11) != 0,
+            LastLogonComputer = reader.GetString(12),
+            SyncedAtUtc = ParseUtc(reader.GetString(13)) ?? DateTime.UtcNow
         };
     }
 

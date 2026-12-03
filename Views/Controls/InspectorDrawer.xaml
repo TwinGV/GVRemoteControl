@@ -136,10 +136,25 @@
                                        FontSize="12"
                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                        Visibility="{Binding SelectedComputer.DisplayUserLogin, Converter={StaticResource InverseStringNotEmptyToVisConverter}}" />
-                            <TextBlock Text="{Binding InspectorEffectiveAdUser.Department, StringFormat='Отдел: {0}'}"
+                            <TextBlock Text="{Binding InspectorEffectiveAdUser.Company, StringFormat='Организация: {0}'}"
                                        FontSize="11"
                                        Margin="0,2,0,0"
                                        TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding InspectorEffectiveAdUser.Company}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding InspectorEffectiveAdUser.Company, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="{Binding InspectorEffectiveAdUser.Title, StringFormat='Должность: {0}'}"
+                                       FontSize="11"
+                                       Margin="0,1,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding InspectorEffectiveAdUser.Title}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding InspectorEffectiveAdUser.Title, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                            <TextBlock Text="{Binding InspectorEffectiveAdUser.Department, StringFormat='Отдел: {0}'}"
+                                       FontSize="11"
+                                       Margin="0,1,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding InspectorEffectiveAdUser.Department}"
                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                        Visibility="{Binding InspectorEffectiveAdUser.Department, Converter={StaticResource StringNotEmptyToVisConverter}}" />
                             <TextBlock Text="{Binding InspectorEffectiveAdUser.TelephoneNumber, StringFormat='Тел.: {0}'}"

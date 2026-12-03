@@ -24,7 +24,6 @@ public sealed class RemoteLauncherService
     private const int TeamViewerPort = 5938;
     private const int VncPort = 5900;
     private const int ProbeTimeoutMs = 1000;
-    private static readonly TimeSpan TeamViewerWindowTimeout = TimeSpan.FromSeconds(6);
 
     private readonly DpapiCryptoService _cryptoService;
     private readonly ComputerRepository? _repository;
@@ -164,6 +163,8 @@ public sealed class RemoteLauncherService
             ? computer.EncryptedTvPassword
             : settings.DefaultTvPasswordEncrypted;
         string password = _cryptoService.Decrypt(encryptedPwd);
+        TimeSpan waitTimeout = TimeSpan.FromSeconds(
+            AppSettings.NormalizeTeamViewerWaitSeconds(settings.TeamViewerWaitSeconds));
 
         string? resolvedHostnameIp = null;
         bool hostnameAttemptedAndFailedWindow = false;
@@ -177,7 +178,7 @@ public sealed class RemoteLauncherService
             if (!string.IsNullOrWhiteSpace(resolvedHostnameIp) &&
                 await CheckTcpPortAsync(resolvedHostnameIp, TeamViewerPort, ProbeTimeoutMs, cancellationToken))
             {
-                if (await TryLaunchTeamViewerAndWaitAsync(tvPath, computer.HostName, password, cancellationToken))
+                if (await TryLaunchTeamViewerAndWaitAsync(tvPath, computer.HostName, password, waitTimeout, cancellationToken))
                 {
                     return new ConnectionLaunchResult(
                         true,
@@ -203,7 +204,7 @@ public sealed class RemoteLauncherService
 
                 if (await CheckTcpPortAsync(computer.IpAddress.Trim(), TeamViewerPort, ProbeTimeoutMs, cancellationToken))
                 {
-                    if (await TryLaunchTeamViewerAndWaitAsync(tvPath, computer.IpAddress.Trim(), password, cancellationToken))
+                    if (await TryLaunchTeamViewerAndWaitAsync(tvPath, computer.IpAddress.Trim(), password, waitTimeout, cancellationToken))
                     {
                         return new ConnectionLaunchResult(
                             true,
@@ -219,7 +220,7 @@ public sealed class RemoteLauncherService
         {
             statusProgress?.Report($"Локальный адрес не отвечает, пробую по TeamViewer ID ({computer.TeamViewerId})...");
 
-            if (await TryLaunchTeamViewerAndWaitAsync(tvPath, tvId, password, cancellationToken))
+            if (await TryLaunchTeamViewerAndWaitAsync(tvPath, tvId, password, waitTimeout, cancellationToken))
             {
                 return new ConnectionLaunchResult(
                     true,
@@ -463,6 +464,7 @@ public sealed class RemoteLauncherService
         string tvPath,
         string target,
         string password,
+        TimeSpan waitTimeout,
         CancellationToken cancellationToken)
     {
         HashSet<nint> existingWindows = GetVisibleTeamViewerWindowHandles();
@@ -487,7 +489,7 @@ public sealed class RemoteLauncherService
         }
 
         var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TeamViewerWindowTimeout)
+        while (stopwatch.Elapsed < waitTimeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
 

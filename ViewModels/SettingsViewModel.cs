@@ -54,6 +54,7 @@ public partial class SettingsViewModel : ObservableObject
             : "VNC";
         _allowTeamViewerIdConnection = settings.AllowTeamViewerIdConnection;
         _enableTvToVncFallback = settings.EnableTvToVncFallback;
+        _teamViewerWaitSeconds = AppSettings.NormalizeTeamViewerWaitSeconds(settings.TeamViewerWaitSeconds);
         _minimizeToTrayOnClose = settings.MinimizeToTrayOnClose;
         _hasDefaultTvPassword = !string.IsNullOrWhiteSpace(settings.DefaultTvPasswordEncrypted);
         _hasDefaultVncPassword = !string.IsNullOrWhiteSpace(settings.DefaultVncPasswordEncrypted);
@@ -114,6 +115,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _enableTvToVncFallback = true;
+
+    [ObservableProperty]
+    private int _teamViewerWaitSeconds = 10;
 
     [ObservableProperty]
     private bool _minimizeToTrayOnClose = true;
@@ -414,6 +418,7 @@ public partial class SettingsViewModel : ObservableObject
             DefaultConnectMethod = DefaultConnectMethod,
             AllowTeamViewerIdConnection = AllowTeamViewerIdConnection,
             EnableTvToVncFallback = EnableTvToVncFallback,
+            TeamViewerWaitSeconds = AppSettings.NormalizeTeamViewerWaitSeconds(TeamViewerWaitSeconds),
             MinimizeToTrayOnClose = MinimizeToTrayOnClose,
             UpdatedAtUtc = DateTime.UtcNow
         };

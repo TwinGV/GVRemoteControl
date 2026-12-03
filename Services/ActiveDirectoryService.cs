@@ -191,6 +191,7 @@ public sealed class ActiveDirectoryService
         searcher.PropertiesToLoad.Add("sAMAccountName");
         searcher.PropertiesToLoad.Add("displayName");
         searcher.PropertiesToLoad.Add("department");
+        searcher.PropertiesToLoad.Add("company");
         searcher.PropertiesToLoad.Add("title");
         searcher.PropertiesToLoad.Add("telephoneNumber");
         searcher.PropertiesToLoad.Add("lockoutTime");
@@ -226,6 +227,7 @@ public sealed class ActiveDirectoryService
                 SamAccountName = sam,
                 DisplayName = string.IsNullOrWhiteSpace(displayName) ? sam : displayName.Trim(),
                 Department = GetStringProperty(result, "department"),
+                Company = GetStringProperty(result, "company"),
                 Title = GetStringProperty(result, "title"),
                 Email = GetStringProperty(result, "mail"),
                 TelephoneNumber = GetStringProperty(result, "telephoneNumber"),

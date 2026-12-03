@@ -21,6 +21,10 @@ public sealed class AppSettings
     public string DefaultConnectMethod { get; set; } = "VNC";
     public bool AllowTeamViewerIdConnection { get; set; } = false;
     public bool EnableTvToVncFallback { get; set; } = true;
+    public int TeamViewerWaitSeconds { get; set; } = 10;
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public static int NormalizeTeamViewerWaitSeconds(int seconds) =>
+        seconds is >= 2 and <= 60 ? seconds : 10;
 }
