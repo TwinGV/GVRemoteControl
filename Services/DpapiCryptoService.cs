@@ -46,7 +46,7 @@ public sealed class DpapiCryptoService
 
         try
         {
-            byte[] cipherBytes = Convert.FromBase64String(cipherTextBase64);
+            byte[] cipherBytes = Convert.FromBase64String(cipherTextBase64.Trim());
             byte[] plainBytes = ProtectedData.Unprotect(cipherBytes, Entropy, DataProtectionScope.CurrentUser);
             plainText = Encoding.UTF8.GetString(plainBytes);
             return true;

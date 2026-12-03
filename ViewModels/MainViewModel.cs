@@ -29,8 +29,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly ISettingsDialogService _settingsDialogService;
     private readonly CsvExportService _csvExportService;
     private readonly IFileDialogService _fileDialogService;
+    private readonly LocalConfigService? _localConfigService;
+    private readonly string? _startupWarningMessage;
 
     private AppSettings _settings = new();
+    private bool _hasAppliedInitialOuFilter;
     private bool _clearInspectorTvPassword;
     private bool _clearInspectorVncPassword;
     private CancellationTokenSource? _scanCts;
@@ -46,7 +49,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         NetworkScannerService networkScannerService,
         ISettingsDialogService settingsDialogService,
         CsvExportService csvExportService,
-        IFileDialogService fileDialogService)
+        IFileDialogService fileDialogService,
+        LocalConfigService? localConfigService = null,
+        string? startupWarningMessage = null)
     {
         _repository = repository;
         _cryptoService = cryptoService;
@@ -58,6 +63,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _settingsDialogService = settingsDialogService;
         _csvExportService = csvExportService;
         _fileDialogService = fileDialogService;
+        _localConfigService = localConfigService;
+        _startupWarningMessage = startupWarningMessage;
 
         ComputersView = CollectionViewSource.GetDefaultView(Computers);
         ComputersView.Filter = FilterComputer;
@@ -180,7 +187,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             await ReloadInventoryAsync();
             StartOrRestartAutoScanLoop();
-            StatusMessage = $"Загружено компьютеров: {TotalCount} (онлайн: {OnlineCount})";
+            StatusMessage = !string.IsNullOrWhiteSpace(_startupWarningMessage)
+                ? $"⚠ {_startupWarningMessage} | Загружено компьютеров: {TotalCount}"
+                : $"Загружено компьютеров: {TotalCount} (онлайн: {OnlineCount})";
         }
         catch (Exception ex)
         {
@@ -204,6 +213,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedOuChanged(string value)
     {
+        if (_hasAppliedInitialOuFilter)
+        {
+            _localConfigService?.Update(cfg => cfg.LastSelectedOuFilter = value);
+        }
+
         ApplyFilters();
     }
 
@@ -950,7 +964,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
             AvailableOus.Add(dept);
         }
 
-        SelectedOu = AvailableOus.Contains(currentOu) ? currentOu : AllDepartmentsOption;
+        if (!_hasAppliedInitialOuFilter)
+        {
+            _hasAppliedInitialOuFilter = true;
+            string? savedOu = _localConfigService?.Current.LastSelectedOuFilter;
+            string? matchedSavedOu = !string.IsNullOrWhiteSpace(savedOu)
+                ? AvailableOus.FirstOrDefault(o => string.Equals(o, savedOu, StringComparison.OrdinalIgnoreCase))
+                : null;
+            SelectedOu = matchedSavedOu ?? AllDepartmentsOption;
+        }
+        else
+        {
+            SelectedOu = AvailableOus.Contains(currentOu) ? currentOu : AllDepartmentsOption;
+        }
 
         if (SelectedComputer is not null)
         {

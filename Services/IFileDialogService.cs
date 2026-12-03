@@ -6,4 +6,5 @@ namespace GVRemoteControl.Services;
 public interface IFileDialogService
 {
     string? ShowSaveCsvDialog(string defaultFileName);
+    string? ShowSelectDatabaseDialog(string currentDatabasePath);
 }

@@ -6,10 +6,12 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  mc:Ignorable="d"
                  Title="Настройки GVRemoteControl"
-                 Width="600"
-                 Height="660"
+                 Width="620"
+                 Height="700"
+                 MinWidth="560"
+                 MinHeight="560"
                  WindowStartupLocation="CenterOwner"
-                 ResizeMode="NoResize"
+                 ResizeMode="CanResize"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica">
     <Grid>
@@ -245,6 +247,74 @@
                         <ui:TextBox Text="{Binding AutoScanIntervalSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </Grid>
+
+                <TextBlock Text="База данных и локальные файлы"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,8" />
+
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,10"
+                        Margin="0,0,0,8">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock Text="Текущий файл SQLite"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding DatabaseModeLabel}"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        </DockPanel>
+
+                        <ui:TextBox IsReadOnly="True"
+                                    Text="{Binding CurrentDatabasePath, Mode=OneWay}"
+                                    Margin="0,0,0,8" />
+
+                        <WrapPanel Orientation="Horizontal">
+                            <ui:Button Margin="0,0,8,4"
+                                       Appearance="Secondary"
+                                       Command="{Binding OpenDataFolderCommand}"
+                                       ToolTip="Открыть папку с файлом базы данных и local_config.json">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="FolderOpen16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Открыть папку данных" />
+                                </StackPanel>
+                            </ui:Button>
+
+                            <ui:Button Margin="0,0,8,4"
+                                       Appearance="Secondary"
+                                       Command="{Binding ChangeDatabasePathCommand}"
+                                       ToolTip="Выбрать существующую или создать новую БД (включая сетевую шару)">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Database16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Изменить путь к БД..." />
+                                </StackPanel>
+                            </ui:Button>
+
+                            <ui:Button Margin="0,0,0,4"
+                                       Appearance="Secondary"
+                                       IsEnabled="{Binding HasCustomDatabasePath}"
+                                       Command="{Binding ResetDatabasePathCommand}"
+                                       ToolTip="Вернуть путь %LocalAppData%\GVRemoteControl\remote_admin.db">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowReset20" Margin="0,0,6,0" />
+                                    <TextBlock Text="Сбросить по умолчанию" />
+                                </StackPanel>
+                            </ui:Button>
+                        </WrapPanel>
+
+                        <TextBlock Text="{Binding DatabaseStatusMessage}"
+                                   Margin="0,4,0,0"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="#F59E0B"
+                                   Visibility="{Binding DatabaseStatusMessage, Converter={StaticResource StringNotEmptyToVisConverter}}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 

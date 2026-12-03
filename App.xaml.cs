@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -22,6 +23,7 @@ public partial class App : Application
     private SingleInstanceService? _singleInstanceService;
     private TrayService? _trayService;
     private MainViewModel? _mainViewModel;
+    private MainWindow? _mainWindow;
 
     public App()
     {
@@ -43,8 +45,13 @@ public partial class App : Application
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        bool startMinimized = e.Args.Any(arg =>
+            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(arg, "/minimized", StringComparison.OrdinalIgnoreCase));
+
+        var localConfigService = new LocalConfigService();
         var cryptoService = new DpapiCryptoService();
-        var dbInitializer = new DatabaseInitializer(cryptoService);
+        var dbInitializer = new DatabaseInitializer(cryptoService, localConfigService);
         var repository = new ComputerRepository(dbInitializer);
         var themeService = new ThemeService();
         var clipboardService = new ClipboardService();
@@ -52,11 +59,18 @@ public partial class App : Application
         var activeDirectoryService = new ActiveDirectoryService();
         var probeService = new NetworkProbeService();
         var networkScannerService = new NetworkScannerService(probeService, repository);
-        var settingsDialogService = new SettingsDialogService(cryptoService);
-        var csvExportService = new CsvExportService();
         var fileDialogService = new FileDialogService();
+        var settingsDialogService = new SettingsDialogService(
+            cryptoService,
+            localConfigService,
+            dbInitializer,
+            fileDialogService,
+            RestartApplication);
+        var csvExportService = new CsvExportService();
 
         themeService.ApplyTheme("Dark");
+
+        await dbInitializer.InitializeAsync();
 
         _mainViewModel = new MainViewModel(
             repository,
@@ -68,9 +82,12 @@ public partial class App : Application
             networkScannerService,
             settingsDialogService,
             csvExportService,
-            fileDialogService);
+            fileDialogService,
+            localConfigService,
+            dbInitializer.FallbackWarningMessage);
 
-        var mainWindow = new MainWindow(_mainViewModel);
+        var mainWindow = new MainWindow(_mainViewModel, localConfigService);
+        _mainWindow = mainWindow;
         MainWindow = mainWindow;
 
         _trayService = new TrayService();
@@ -84,6 +101,7 @@ public partial class App : Application
         });
         _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
         {
+            mainWindow.SaveWindowStateToConfig();
             mainWindow.AllowCloseAndClose();
             Shutdown();
         });
@@ -91,10 +109,37 @@ public partial class App : Application
         _singleInstanceService.StartListening(() =>
             Dispatcher.Invoke(() => mainWindow.RestoreAndFocusSearch(selectAll: true)));
 
-        mainWindow.Show();
+        if (startMinimized)
+        {
+            mainWindow.InitializeHiddenForTrayAndHotkeys();
+        }
+        else
+        {
+            mainWindow.ShowInitialWindow();
+        }
 
-        await dbInitializer.InitializeAsync();
         await _mainViewModel.InitializeAsync();
+    }
+
+    private void RestartApplication()
+    {
+        _mainWindow?.SaveWindowStateToConfig();
+        _mainViewModel?.Dispose();
+        _trayService?.Dispose();
+        _singleInstanceService?.Dispose();
+
+        string? exePath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(exePath))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = true
+            });
+        }
+
+        _mainWindow?.AllowCloseAndClose();
+        Shutdown();
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -103,6 +148,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
 
+        _mainWindow?.SaveWindowStateToConfig();
         _mainViewModel?.Dispose();
         _trayService?.Dispose();
         _singleInstanceService?.Dispose();
@@ -123,7 +169,7 @@ public partial class App : Application
             MessageBoxButton.OK,
             MessageBoxImage.Error);
 
-        if (MainWindow is { IsLoaded: true })
+        if (MainWindow is { IsLoaded: true } || _trayService is not null)
         {
             e.Handled = true;
         }

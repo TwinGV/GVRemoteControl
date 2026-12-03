@@ -11,49 +11,136 @@ public sealed class DatabaseInitializer
 {
     private readonly DpapiCryptoService _cryptoService;
 
-    public string DatabasePath { get; }
-    public string ConnectionString { get; }
+    public string DatabasePath { get; private set; }
+    public string ConnectionString { get; private set; }
+    public bool IsNetworkDatabase { get; private set; }
+    public bool UsedFallbackToLocal { get; private set; }
+    public string? FallbackWarningMessage { get; private set; }
 
-    public DatabaseInitializer(DpapiCryptoService cryptoService, string? customDatabasePath = null)
+    public DatabaseInitializer(
+        DpapiCryptoService cryptoService,
+        LocalConfigService? localConfigService = null,
+        string? customDatabasePath = null)
     {
         _cryptoService = cryptoService;
 
-        if (!string.IsNullOrWhiteSpace(customDatabasePath))
+        string defaultDbPath = LocalConfigService.GetDefaultDatabasePath();
+        string? requestedPath = !string.IsNullOrWhiteSpace(customDatabasePath)
+            ? customDatabasePath
+            : localConfigService?.Current.CustomDatabasePath;
+
+        if (!string.IsNullOrWhiteSpace(requestedPath))
         {
-            DatabasePath = customDatabasePath;
+            if (TryPrepareDatabasePath(requestedPath, out string preparedPath, out string? errorMessage))
+            {
+                DatabasePath = preparedPath;
+            }
+            else
+            {
+                DatabasePath = defaultDbPath;
+                UsedFallbackToLocal = true;
+                FallbackWarningMessage =
+                    $"Не удалось открыть путь к БД «{requestedPath.Trim()}» ({errorMessage}). Выполнен откат на локальную БД.";
+                EnsureLocalDirectory(defaultDbPath);
+            }
         }
         else
         {
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string appDir = Path.Combine(localAppData, "GVRemoteControl");
-            DatabasePath = Path.Combine(appDir, "remote_admin.db");
+            DatabasePath = defaultDbPath;
+            EnsureLocalDirectory(defaultDbPath);
         }
 
-        string? directory = Path.GetDirectoryName(DatabasePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
+        IsNetworkDatabase = IsNetworkPath(DatabasePath);
 
         ConnectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             ForeignKeys = true,
-            DefaultTimeout = 5
+            DefaultTimeout = IsNetworkDatabase ? 10 : 5
         }.ToString();
+    }
+
+    public static bool IsNetworkPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string trimmed = path.Trim();
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        try
+        {
+            string? root = Path.GetPathRoot(trimmed);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+
+            if (root.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return new DriveInfo(root).DriveType == DriveType.Network;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = new SqliteConnection(ConnectionString);
-        await connection.OpenAsync(cancellationToken);
+        SqliteConnection? connection = null;
+        try
+        {
+            connection = new SqliteConnection(ConnectionString);
+            await connection.OpenAsync(cancellationToken);
 
-        await ExecuteNonQueryAsync(connection, "PRAGMA journal_mode = WAL;", cancellationToken);
-        await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout = 5000;", cancellationToken);
-        await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys = ON;", cancellationToken);
+            await ApplyConnectionPragmasAsync(connection, IsNetworkDatabase, setJournalMode: true, cancellationToken);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+                connection = null;
+            }
 
-        const string createSchemaSql = """
+            string defaultDbPath = LocalConfigService.GetDefaultDatabasePath();
+            if (string.Equals(DatabasePath, defaultDbPath, StringComparison.OrdinalIgnoreCase))
+            {
+                throw;
+            }
+
+            FallbackWarningMessage =
+                $"Не удалось подключиться к БД «{DatabasePath}» ({ex.Message}). Выполнен откат на локальную БД.";
+            UsedFallbackToLocal = true;
+            DatabasePath = defaultDbPath;
+            IsNetworkDatabase = IsNetworkPath(defaultDbPath);
+            EnsureLocalDirectory(defaultDbPath);
+            ConnectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = DatabasePath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                ForeignKeys = true,
+                DefaultTimeout = IsNetworkDatabase ? 10 : 5
+            }.ToString();
+
+            connection = new SqliteConnection(ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await ApplyConnectionPragmasAsync(connection, IsNetworkDatabase, setJournalMode: true, cancellationToken);
+        }
+
+        await using (connection)
+        {
+            const string createSchemaSql = """
             CREATE TABLE IF NOT EXISTS Computers (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 HostName TEXT NOT NULL UNIQUE,
@@ -144,6 +231,53 @@ public sealed class DatabaseInitializer
         await EnsureMissingColumnsAsync(connection, cancellationToken);
         await EnsureDefaultSettingsAsync(connection, cancellationToken);
         await SeedInitialDataIfEmptyAsync(connection, cancellationToken);
+        }
+    }
+
+    public async Task CheckpointAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsNetworkDatabase || !File.Exists(DatabasePath))
+        {
+            return;
+        }
+
+        try
+        {
+            await using var connection = new SqliteConnection(ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await ExecuteNonQueryAsync(connection, "PRAGMA wal_checkpoint(TRUNCATE);", cancellationToken);
+        }
+        catch
+        {
+            // Ignore checkpoint errors before copy.
+        }
+    }
+
+    internal static async Task ApplyConnectionPragmasAsync(
+        SqliteConnection connection,
+        bool isNetworkDatabase,
+        bool setJournalMode,
+        CancellationToken cancellationToken)
+    {
+        if (isNetworkDatabase)
+        {
+            if (setJournalMode)
+            {
+                await ExecuteNonQueryAsync(connection, "PRAGMA journal_mode = DELETE;", cancellationToken);
+            }
+            await ExecuteNonQueryAsync(connection, "PRAGMA synchronous = NORMAL;", cancellationToken);
+            await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout = 10000;", cancellationToken);
+        }
+        else
+        {
+            if (setJournalMode)
+            {
+                await ExecuteNonQueryAsync(connection, "PRAGMA journal_mode = WAL;", cancellationToken);
+            }
+            await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout = 5000;", cancellationToken);
+        }
+
+        await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys = ON;", cancellationToken);
     }
 
     private static async Task EnsureMissingColumnsAsync(
@@ -500,6 +634,53 @@ public sealed class DatabaseInitializer
         {
             await transaction.RollbackAsync(cancellationToken);
             throw;
+        }
+    }
+
+    private static bool TryPrepareDatabasePath(string rawPath, out string preparedPath, out string? errorMessage)
+    {
+        preparedPath = string.Empty;
+        errorMessage = null;
+
+        try
+        {
+            string trimmed = rawPath.Trim();
+            string fullPath = Path.GetFullPath(trimmed);
+            string? directory = Path.GetDirectoryName(fullPath);
+
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                errorMessage = "не указана родительская папка";
+                return false;
+            }
+
+            if (!Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            if (!Directory.Exists(directory))
+            {
+                errorMessage = "папка недоступна";
+                return false;
+            }
+
+            preparedPath = fullPath;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            return false;
+        }
+    }
+
+    private static void EnsureLocalDirectory(string filePath)
+    {
+        string? directory = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
         }
     }
 

@@ -12,15 +12,47 @@ namespace GVRemoteControl.Views;
 public partial class MainWindow : FluentWindow
 {
     private readonly MainViewModel _viewModel;
+    private readonly LocalConfigService _localConfigService;
     private readonly GlobalHotkeyService _hotkeyService = new();
     private bool _allowClose;
+    private bool _pendingRestoreMaximized;
+    private bool _hasBeenShownOrLoaded;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, LocalConfigService localConfigService)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _localConfigService = localConfigService;
         DataContext = viewModel;
-        Loaded += (_, _) => FocusSearchBox(selectAll: false);
+
+        RestoreWindowGeometry();
+
+        Loaded += (_, _) =>
+        {
+            _hasBeenShownOrLoaded = true;
+            FocusSearchBox(selectAll: false);
+        };
+    }
+
+    public void ShowInitialWindow()
+    {
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (_pendingRestoreMaximized)
+        {
+            _pendingRestoreMaximized = false;
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    public void InitializeHiddenForTrayAndHotkeys()
+    {
+        // Creates the Win32 HWND without showing the window on screen or in the taskbar,
+        // allowing OnSourceInitialized to register the global hotkey immediately.
+        _ = new WindowInteropHelper(this).EnsureHandle();
     }
 
     public void RestoreAndFocusSearch(bool selectAll = true)
@@ -30,7 +62,12 @@ public partial class MainWindow : FluentWindow
             Show();
         }
 
-        if (WindowState == WindowState.Minimized)
+        if (_pendingRestoreMaximized)
+        {
+            _pendingRestoreMaximized = false;
+            WindowState = WindowState.Maximized;
+        }
+        else if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
         }
@@ -41,6 +78,64 @@ public partial class MainWindow : FluentWindow
         Focus();
 
         FocusSearchBox(selectAll);
+    }
+
+    public void SaveWindowStateToConfig()
+    {
+        _localConfigService.Update(cfg =>
+        {
+            cfg.LastSelectedOuFilter = _viewModel.SelectedOu;
+
+            if (!_hasBeenShownOrLoaded && !IsVisible)
+            {
+                return;
+            }
+
+            if (WindowState == WindowState.Maximized)
+            {
+                Rect restore = RestoreBounds;
+                if (!restore.IsEmpty &&
+                    double.IsFinite(restore.Left) &&
+                    double.IsFinite(restore.Top) &&
+                    double.IsFinite(restore.Width) &&
+                    double.IsFinite(restore.Height) &&
+                    restore.Width >= MinWidth &&
+                    restore.Height >= MinHeight)
+                {
+                    cfg.WindowLeft = restore.Left;
+                    cfg.WindowTop = restore.Top;
+                    cfg.WindowWidth = restore.Width;
+                    cfg.WindowHeight = restore.Height;
+                }
+
+                cfg.WindowState = nameof(WindowState.Maximized);
+            }
+            else
+            {
+                Rect bounds = WindowState == WindowState.Minimized && !RestoreBounds.IsEmpty
+                    ? RestoreBounds
+                    : new Rect(
+                        Left,
+                        Top,
+                        ActualWidth > 0 ? ActualWidth : Width,
+                        ActualHeight > 0 ? ActualHeight : Height);
+
+                if (double.IsFinite(bounds.Left) &&
+                    double.IsFinite(bounds.Top) &&
+                    double.IsFinite(bounds.Width) &&
+                    double.IsFinite(bounds.Height) &&
+                    bounds.Width >= MinWidth &&
+                    bounds.Height >= MinHeight)
+                {
+                    cfg.WindowLeft = bounds.Left;
+                    cfg.WindowTop = bounds.Top;
+                    cfg.WindowWidth = bounds.Width;
+                    cfg.WindowHeight = bounds.Height;
+                }
+
+                cfg.WindowState = nameof(WindowState.Normal);
+            }
+        });
     }
 
     public void AllowCloseAndClose()
@@ -58,6 +153,8 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        SaveWindowStateToConfig();
+
         if (!_allowClose && _viewModel.MinimizeToTrayOnClose)
         {
             e.Cancel = true;
@@ -66,6 +163,51 @@ public partial class MainWindow : FluentWindow
         }
 
         base.OnClosing(e);
+    }
+
+    private void RestoreWindowGeometry()
+    {
+        LocalConfig cfg = _localConfigService.Current;
+
+        bool hasSize = cfg.WindowWidth is double w && double.IsFinite(w) && w >= MinWidth
+            && cfg.WindowHeight is double h && double.IsFinite(h) && h >= MinHeight;
+        bool hasPos = cfg.WindowLeft is double l && double.IsFinite(l)
+            && cfg.WindowTop is double t && double.IsFinite(t);
+
+        if (hasSize)
+        {
+            Width = Math.Min(cfg.WindowWidth!.Value, Math.Max(MinWidth, SystemParameters.VirtualScreenWidth));
+            Height = Math.Min(cfg.WindowHeight!.Value, Math.Max(MinHeight, SystemParameters.VirtualScreenHeight));
+        }
+
+        if (hasPos && hasSize && IsRectVisibleOnVirtualScreen(cfg.WindowLeft!.Value, cfg.WindowTop!.Value, Width, Height))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = cfg.WindowLeft.Value;
+            Top = cfg.WindowTop.Value;
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        _pendingRestoreMaximized = string.Equals(cfg.WindowState, nameof(WindowState.Maximized), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsRectVisibleOnVirtualScreen(double left, double top, double width, double height)
+    {
+        double vsLeft = SystemParameters.VirtualScreenLeft;
+        double vsTop = SystemParameters.VirtualScreenTop;
+        double vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
+        double vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
+
+        const double minVisibleEdge = 80;
+        const double minVisibleTitleHeight = 40;
+
+        return left + width >= vsLeft + minVisibleEdge
+            && left <= vsRight - minVisibleEdge
+            && top >= vsTop - 10
+            && top <= vsBottom - minVisibleTitleHeight;
     }
 
     protected override void OnClosed(EventArgs e)

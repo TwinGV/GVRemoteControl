@@ -15,6 +15,7 @@ public sealed class TrayService : IDisposable
     private readonly WinForms.ContextMenuStrip _contextMenu;
     private readonly Drawing.Icon _trayIcon;
     private readonly bool _ownsTrayIcon;
+    private bool _disposed;
 
     public event Action? OpenRequested;
     public event Action? ScanNetworkRequested;
@@ -89,6 +90,12 @@ public sealed class TrayService : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _contextMenu.Dispose();

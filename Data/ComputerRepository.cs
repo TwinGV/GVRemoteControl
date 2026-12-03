@@ -20,11 +20,23 @@ public sealed class ComputerRepository
         "WS-WARE-02"
     ];
 
-    private readonly string _connectionString;
+    private readonly DatabaseInitializer _initializer;
 
     public ComputerRepository(DatabaseInitializer initializer)
     {
-        _connectionString = initializer.ConnectionString;
+        _initializer = initializer;
+    }
+
+    private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(_initializer.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await DatabaseInitializer.ApplyConnectionPragmasAsync(
+            connection,
+            _initializer.IsNetworkDatabase,
+            setJournalMode: false,
+            cancellationToken);
+        return connection;
     }
 
     public async Task<List<ComputerItem>> GetAllComputersAsync(CancellationToken cancellationToken = default)
@@ -42,8 +54,7 @@ public sealed class ComputerRepository
             """;
 
         var items = new List<ComputerItem>();
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -71,8 +82,7 @@ public sealed class ComputerRepository
             WHERE Id = @Id;
             """;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -136,8 +146,7 @@ public sealed class ComputerRepository
         }
         item.UpdatedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -168,8 +177,7 @@ public sealed class ComputerRepository
 
         item.UpdatedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -197,8 +205,7 @@ public sealed class ComputerRepository
             WHERE PreferredMethod <> 'Default';
             """;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -226,8 +233,7 @@ public sealed class ComputerRepository
             WHERE Id = @Id;
             """;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -267,8 +273,7 @@ public sealed class ComputerRepository
 
         item.UpdatedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -308,8 +313,7 @@ public sealed class ComputerRepository
             LIMIT 1;
             """;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -324,8 +328,7 @@ public sealed class ComputerRepository
         IReadOnlyList<AdUserItem> adUsers,
         CancellationToken cancellationToken = default)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
@@ -489,8 +492,7 @@ public sealed class ComputerRepository
             return;
         }
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         try
@@ -534,8 +536,7 @@ public sealed class ComputerRepository
     {
         const string sql = "DELETE FROM Computers WHERE Id = @Id;";
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -553,8 +554,7 @@ public sealed class ComputerRepository
             """;
 
         var users = new List<AdUserItem>();
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -601,8 +601,7 @@ public sealed class ComputerRepository
         user.SamAccountName = normalizedSam;
         user.SyncedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -634,8 +633,7 @@ public sealed class ComputerRepository
 
         entry.CreatedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -664,8 +662,7 @@ public sealed class ComputerRepository
             """;
 
         var list = new List<ScanAndConnectHistoryItem>();
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -703,8 +700,7 @@ public sealed class ComputerRepository
             WHERE Id = 1;
             """;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
@@ -774,8 +770,7 @@ public sealed class ComputerRepository
 
         settings.UpdatedAtUtc = DateTime.UtcNow;
 
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken);
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
