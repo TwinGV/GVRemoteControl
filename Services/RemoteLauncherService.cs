@@ -72,17 +72,33 @@ public sealed class RemoteLauncherService
         CancellationToken cancellationToken = default)
     {
         string effectiveMethod = ResolveMethod(method, settings.DefaultConnectMethod);
-
-        ConnectionLaunchResult result = effectiveMethod switch
+        bool ownsConnectingFlag = !computer.IsConnecting;
+        if (ownsConnectingFlag)
         {
-            "TV" => await LaunchTeamViewerWithPriorityAsync(computer, settings, statusProgress, cancellationToken, forceVncFallback: false),
-            "VNC" => await LaunchTightVncWithPriorityAsync(computer, settings, viewOnly: false, statusProgress, cancellationToken),
-            "VNCViewOnly" => await LaunchTightVncWithPriorityAsync(computer, settings, viewOnly: true, statusProgress, cancellationToken),
-            "RDP" => LaunchRdp(computer, statusProgress),
-            "Share" => LaunchAdminShare(computer, statusProgress),
-            "WakeOnLan" => await SendWakeOnLanAsync(computer, statusProgress, cancellationToken),
-            _ => new ConnectionLaunchResult(false, $"Неизвестный способ подключения: {effectiveMethod}")
-        };
+            computer.IsConnecting = true;
+        }
+
+        ConnectionLaunchResult result;
+        try
+        {
+            result = effectiveMethod switch
+            {
+                "TV" => await LaunchTeamViewerWithPriorityAsync(computer, settings, statusProgress, cancellationToken, forceVncFallback: false),
+                "VNC" => await LaunchTightVncWithPriorityAsync(computer, settings, viewOnly: false, statusProgress, cancellationToken),
+                "VNCViewOnly" => await LaunchTightVncWithPriorityAsync(computer, settings, viewOnly: true, statusProgress, cancellationToken),
+                "RDP" => LaunchRdp(computer, statusProgress),
+                "Share" => LaunchAdminShare(computer, statusProgress),
+                "WakeOnLan" => await SendWakeOnLanAsync(computer, statusProgress, cancellationToken),
+                _ => new ConnectionLaunchResult(false, $"Неизвестный способ подключения: {effectiveMethod}")
+            };
+        }
+        finally
+        {
+            if (ownsConnectingFlag)
+            {
+                computer.IsConnecting = false;
+            }
+        }
 
         if (_repository is not null)
         {

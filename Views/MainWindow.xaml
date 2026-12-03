@@ -417,18 +417,57 @@
                         </DataGridTemplateColumn>
 
                         <!-- 1-Click Connect SplitButton -->
-                        <DataGridTemplateColumn Header="Действие" Width="168">
+                        <DataGridTemplateColumn Header="Действие" Width="196">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ui:SplitButton HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
                                                     Appearance="Primary"
                                                     Padding="10,5"
-                                                    Content="Подключить"
-                                                    Icon="{ui:SymbolIcon PlugConnected16}"
+                                                    IsEnabled="{Binding IsConnecting, Converter={StaticResource InverseBoolConverter}}"
+                                                    ToolTip="{Binding ConnectButtonToolTip}"
+                                                    ToolTipService.ShowOnDisabled="True"
                                                     Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     Command="{Binding DataContext.ConnectDefaultCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}">
+                                        <ui:SplitButton.Content>
+                                            <Grid>
+                                                <StackPanel Orientation="Horizontal"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsConnecting, Converter={StaticResource InverseBoolToVisConverter}}">
+                                                    <ui:SymbolIcon Symbol="PlugConnected16"
+                                                                   Margin="0,0,6,0"
+                                                                   VerticalAlignment="Center" />
+                                                    <TextBlock Text="Подключить"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Margin="6,0,0,0"
+                                                            Padding="5,1"
+                                                            CornerRadius="4"
+                                                            VerticalAlignment="Center"
+                                                            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                            BorderThickness="1">
+                                                        <TextBlock Text="{Binding EffectiveProtocolBadge}"
+                                                                   FontSize="10"
+                                                                   FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <StackPanel Orientation="Horizontal"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsConnecting, Converter={StaticResource BoolToVisConverter}}">
+                                                    <ui:ProgressRing Width="14"
+                                                                     Height="14"
+                                                                     Margin="0,0,6,0"
+                                                                     IsIndeterminate="True"
+                                                                     VerticalAlignment="Center" />
+                                                    <TextBlock Text="Подключение..."
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </ui:SplitButton.Content>
                                         <ui:SplitButton.Flyout>
                                             <ContextMenu>
                                                 <MenuItem Header="TeamViewer (TV)"

@@ -515,6 +515,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _themeService.ApplyTheme(_settings.Theme);
         IsDarkTheme = _themeService.IsDarkTheme;
         await _repository.SaveSettingsAsync(_settings);
+        foreach (ComputerItem pc in Computers)
+        {
+            pc.GlobalDefaultMethod = _settings.DefaultConnectMethod;
+        }
         StartOrRestartAutoScanLoop();
         StatusMessage = $"Настройки сохранены (метод по умолчанию: {_settings.DefaultConnectMethod})";
     }
@@ -867,7 +871,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ExecuteConnectAsync(ComputerItem? item, string method, bool isFromGlobalDefault = false)
     {
-        if (item is null)
+        if (item is null || item.IsConnecting)
         {
             return;
         }
@@ -877,6 +881,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ? $"{effectiveMethod} (по умолчанию)"
             : effectiveMethod;
 
+        item.IsConnecting = true;
         StatusMessage = $"Подключение к {item.HostName}: применён метод {methodLabel}...";
         try
         {
@@ -892,6 +897,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             StatusMessage = $"[Метод: {methodLabel}] Ошибка запуска для {item.HostName}: {ex.Message}";
         }
+        finally
+        {
+            item.IsConnecting = false;
+        }
     }
 
     private async Task ReloadInventoryAsync()
@@ -902,6 +911,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Computers.Clear();
         foreach (ComputerItem pc in loadedComputers)
         {
+            pc.GlobalDefaultMethod = _settings.DefaultConnectMethod;
             Computers.Add(pc);
         }
 

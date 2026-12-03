@@ -90,7 +90,17 @@ public partial class ComputerItem : ObservableObject
     private string _note = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveProtocolBadge))]
+    [NotifyPropertyChangedFor(nameof(ConnectButtonToolTip))]
     private string _preferredMethod = "Default";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveProtocolBadge))]
+    [NotifyPropertyChangedFor(nameof(ConnectButtonToolTip))]
+    private string _globalDefaultMethod = "VNC";
+
+    [ObservableProperty]
+    private bool _isConnecting;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -161,4 +171,72 @@ public partial class ComputerItem : ObservableObject
         "Offline" => "Нет сессии",
         _ => string.IsNullOrWhiteSpace(UserSessionStatus) ? "Нет данных" : UserSessionStatus
     };
+
+    public string EffectiveProtocolBadge
+    {
+        get
+        {
+            string resolved = ResolveEffectiveMethod();
+            return resolved.ToUpperInvariant() switch
+            {
+                "TV" => "TV",
+                "VNC" => "VNC",
+                "VNCVIEWONLY" => "VNC RO",
+                "RDP" => "RDP",
+                "SHARE" => "C$",
+                _ => "VNC"
+            };
+        }
+    }
+
+    public string ConnectButtonToolTip
+    {
+        get
+        {
+            bool isIndividual = !IsDefaultPlaceholder(PreferredMethod);
+            string resolved = ResolveEffectiveMethod();
+            string friendlyName = resolved.ToUpperInvariant() switch
+            {
+                "TV" => "TeamViewer",
+                "VNC" => "TightVNC",
+                "VNCVIEWONLY" => "TightVNC (только просмотр)",
+                "RDP" => "RDP",
+                "SHARE" => @"Шара \\ПК\c$",
+                _ => resolved
+            };
+
+            return isIndividual
+                ? $"Подключить по умолчанию ({friendlyName} — индивидуально)"
+                : $"Подключить по умолчанию ({friendlyName})";
+        }
+    }
+
+    private string ResolveEffectiveMethod()
+    {
+        if (!IsDefaultPlaceholder(PreferredMethod))
+        {
+            return PreferredMethod.Trim();
+        }
+
+        if (!IsDefaultPlaceholder(GlobalDefaultMethod))
+        {
+            return GlobalDefaultMethod.Trim();
+        }
+
+        return "VNC";
+    }
+
+    private static bool IsDefaultPlaceholder(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method))
+        {
+            return true;
+        }
+
+        string trimmed = method.Trim();
+        return string.Equals(trimmed, "Default", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Auto", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "По умолчанию", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "По умолчанию (из настроек)", StringComparison.OrdinalIgnoreCase);
+    }
 }
