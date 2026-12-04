@@ -22,8 +22,12 @@ public partial class MainWindow : FluentWindow
     private readonly DispatcherTimer _inspectorOpenTimer;
     private ComputerItem? _pendingInspectorComputer;
     private bool _allowClose;
+    private bool _isClosing;
+    private bool _isClosed;
     private bool _pendingRestoreMaximized;
     private bool _hasBeenShownOrLoaded;
+
+    public bool IsClosedOrClosing => _isClosing || _isClosed;
 
     public MainWindow(MainViewModel viewModel, LocalConfigService localConfigService)
     {
@@ -70,31 +74,48 @@ public partial class MainWindow : FluentWindow
 
     public void RestoreAndFocusSearch(bool selectAll = true)
     {
-        if (!IsVisible)
+        if (IsClosedOrClosing || Application.Current is App { IsShuttingDown: true })
         {
-            Show();
+            return;
         }
 
-        if (_pendingRestoreMaximized)
+        try
         {
-            _pendingRestoreMaximized = false;
-            WindowState = WindowState.Maximized;
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            if (_pendingRestoreMaximized)
+            {
+                _pendingRestoreMaximized = false;
+                WindowState = WindowState.Maximized;
+            }
+            else if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
+
+            Activate();
+            Topmost = true;
+            Topmost = false;
+            Focus();
+
+            FocusSearchBox(selectAll);
         }
-        else if (WindowState == WindowState.Minimized)
+        catch (InvalidOperationException)
         {
-            WindowState = WindowState.Normal;
+            // Ignore late restore calls if the window closed concurrently.
         }
-
-        Activate();
-        Topmost = true;
-        Topmost = false;
-        Focus();
-
-        FocusSearchBox(selectAll);
     }
 
     public void SaveWindowStateToConfig()
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         _localConfigService.Update(cfg =>
         {
             cfg.LastSelectedOuFilter = _viewModel.SelectedOu;
@@ -153,6 +174,11 @@ public partial class MainWindow : FluentWindow
 
     public void AllowCloseAndClose()
     {
+        if (IsClosedOrClosing)
+        {
+            return;
+        }
+
         _allowClose = true;
         Close();
     }
@@ -166,6 +192,7 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        CancelPendingInspectorOpen();
         SaveWindowStateToConfig();
 
         if (!_allowClose && _viewModel.MinimizeToTrayOnClose)
@@ -173,6 +200,13 @@ public partial class MainWindow : FluentWindow
             e.Cancel = true;
             Hide();
             return;
+        }
+
+        _isClosing = true;
+        _hotkeyService.Dispose();
+        if (Application.Current is App app)
+        {
+            app.PrepareForShutdown();
         }
 
         base.OnClosing(e);
@@ -225,10 +259,16 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        _isClosed = true;
         CancelPendingInspectorOpen();
         _inspectorOpenTimer.Tick -= InspectorOpenTimer_Tick;
         _hotkeyService.Dispose();
         base.OnClosed(e);
+
+        if (!_allowClose && Application.Current is not null)
+        {
+            Application.Current.Shutdown();
+        }
     }
 
     private void FocusSearchBox(bool selectAll)

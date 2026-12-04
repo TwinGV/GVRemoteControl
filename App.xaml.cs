@@ -25,6 +25,8 @@ public partial class App : Application
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
 
+    public bool IsShuttingDown { get; private set; }
+
     public App()
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -91,23 +93,33 @@ public partial class App : Application
         MainWindow = mainWindow;
 
         _trayService = new TrayService();
-        _trayService.OpenRequested += () => Dispatcher.Invoke(() => mainWindow.RestoreAndFocusSearch(selectAll: true));
-        _trayService.ScanNetworkRequested += () => Dispatcher.Invoke(() =>
+        _trayService.OpenRequested += () => InvokeIfAlive(() => mainWindow.RestoreAndFocusSearch(selectAll: true));
+        _trayService.ScanNetworkRequested += () => InvokeIfAlive(() =>
         {
             if (_mainViewModel.ScanNetworkCommand.CanExecute(null))
             {
                 _mainViewModel.ScanNetworkCommand.Execute(null);
             }
         });
-        _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
+        _trayService.ExitRequested += () =>
         {
-            mainWindow.SaveWindowStateToConfig();
-            mainWindow.AllowCloseAndClose();
-            Shutdown();
-        });
+            if (IsShuttingDown || Dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                IsShuttingDown = true;
+                mainWindow.SaveWindowStateToConfig();
+                PrepareForShutdown();
+                mainWindow.AllowCloseAndClose();
+                Shutdown();
+            });
+        };
 
         _singleInstanceService.StartListening(() =>
-            Dispatcher.Invoke(() => mainWindow.RestoreAndFocusSearch(selectAll: true)));
+            InvokeIfAlive(() => mainWindow.RestoreAndFocusSearch(selectAll: true)));
 
         if (startMinimized)
         {
@@ -121,12 +133,42 @@ public partial class App : Application
         await _mainViewModel.InitializeAsync();
     }
 
-    private void RestartApplication()
+    public void PrepareForShutdown()
     {
-        _mainWindow?.SaveWindowStateToConfig();
-        _mainViewModel?.Dispose();
+        IsShuttingDown = true;
         _trayService?.Dispose();
         _singleInstanceService?.Dispose();
+    }
+
+    private void InvokeIfAlive(Action action)
+    {
+        if (IsShuttingDown || Dispatcher.HasShutdownStarted || (_mainWindow?.IsClosedOrClosing ?? true))
+        {
+            return;
+        }
+
+        try
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (!IsShuttingDown && !(_mainWindow?.IsClosedOrClosing ?? true))
+                {
+                    action();
+                }
+            });
+        }
+        catch (TaskCanceledException)
+        {
+            // Ignore callbacks arriving during Dispatcher shutdown.
+        }
+    }
+
+    private void RestartApplication()
+    {
+        IsShuttingDown = true;
+        _mainWindow?.SaveWindowStateToConfig();
+        _mainViewModel?.Dispose();
+        PrepareForShutdown();
 
         string? exePath = Environment.ProcessPath;
         if (!string.IsNullOrWhiteSpace(exePath))
@@ -144,14 +186,14 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        IsShuttingDown = true;
         DispatcherUnhandledException -= OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
 
         _mainWindow?.SaveWindowStateToConfig();
         _mainViewModel?.Dispose();
-        _trayService?.Dispose();
-        _singleInstanceService?.Dispose();
+        PrepareForShutdown();
         base.OnExit(e);
     }
 

@@ -31,13 +31,31 @@ public sealed class TrayService : IDisposable
         {
             Font = new Drawing.Font(_contextMenu.Font, Drawing.FontStyle.Bold)
         };
-        openItem.Click += (_, _) => OpenRequested?.Invoke();
+        openItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                OpenRequested?.Invoke();
+            }
+        };
 
         var scanItem = new WinForms.ToolStripMenuItem("Сканировать сеть");
-        scanItem.Click += (_, _) => ScanNetworkRequested?.Invoke();
+        scanItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                ScanNetworkRequested?.Invoke();
+            }
+        };
 
         var exitItem = new WinForms.ToolStripMenuItem("Выход");
-        exitItem.Click += (_, _) => ExitRequested?.Invoke();
+        exitItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                ExitRequested?.Invoke();
+            }
+        };
 
         _contextMenu.Items.Add(openItem);
         _contextMenu.Items.Add(scanItem);
@@ -54,7 +72,7 @@ public sealed class TrayService : IDisposable
 
         _notifyIcon.MouseClick += (_, e) =>
         {
-            if (e.Button == WinForms.MouseButtons.Left)
+            if (!_disposed && e.Button == WinForms.MouseButtons.Left)
             {
                 OpenRequested?.Invoke();
             }
@@ -62,7 +80,7 @@ public sealed class TrayService : IDisposable
 
         _notifyIcon.MouseDoubleClick += (_, e) =>
         {
-            if (e.Button == WinForms.MouseButtons.Left)
+            if (!_disposed && e.Button == WinForms.MouseButtons.Left)
             {
                 OpenRequested?.Invoke();
             }
