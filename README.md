@@ -18,6 +18,7 @@
 - [Quick Usage Examples](#quick-usage-examples)
 - [Keyboard Shortcuts](#keyboard-shortcuts)
 - [Settings Reference](#settings-reference)
+- [Required Network Ports](#required-network-ports)
 - [Data Storage & Security](#data-storage--security)
 - [Command-Line Arguments](#command-line-arguments)
 - [Build & Publish](#build--publish)
@@ -185,6 +186,33 @@ The app starts silently in the system tray without flashing on screen or taskbar
 | **Open Data Folder** | — | Opens Explorer highlighting the active `.db` file (`/select`) and local config folder. |
 | **WindowLeft / Top / Width / Height / WindowState** | Auto / `CenterScreen` | Saved automatically on close/hide; validated against `VirtualScreen` bounds on startup so windows never open off-screen when monitors change. |
 | **LastSelectedOuFilter** | `All` | Restores the last selected OU/Department filter on startup. |
+
+---
+
+## Required Network Ports
+
+To use all scanning, session detection, and remote control features, ensure the following ports are allowed from the admin workstation:
+
+### Target Workstations (Inbound on managed PCs)
+
+| Protocol / Port | Purpose | Used By |
+| :--- | :--- | :--- |
+| **ICMP (Echo Request / Reply)** | Online status ping check | Network scanner |
+| **TCP `5938`** | TeamViewer LAN / direct connection & port availability check | Network scanner, TeamViewer |
+| **TCP `5900`** | TightVNC / VNC server connection & port availability check | Network scanner, TightVNC |
+| **TCP `3389`** | Remote Desktop Protocol (`mstsc.exe`) & port availability check | Network scanner, RDP |
+| **TCP `445`** | Administrative SMB share (`\\<Host>\c$`), Remote Registry over named pipes | Share launcher, Remote Registry |
+| **TCP `135` + Dynamic RPC (`49152–65535`)** | WTS session enumeration (`WTSEnumerateSessions`), WMI fallback (`Win32_ComputerSystem`), Remote Registry (`LastLoggedOnUser`, TeamViewer `ClientID`) | Network scanner |
+| **UDP `9`** *(outbound broadcast)* | Wake-on-LAN magic packet broadcast (`255.255.255.255:9`) | Wake-on-LAN |
+
+### Infrastructure / Domain Controllers (Outbound from admin PC)
+
+| Protocol / Port | Purpose |
+| :--- | :--- |
+| **UDP / TCP `53`** | DNS hostname → IPv4 resolution |
+| **TCP `389` / `636`** *(LDAP / LDAPS)* | Active Directory computers & users sync (`DirectorySearcher`) and account unlock |
+| **TCP / UDP `88`** *(Kerberos)* | Domain authentication for AD sync, WTS, WMI, and SMB |
+| **TCP `445`** *(SMB to file server)* | Required only if storing a shared `remote_admin.db` on a UNC share (`\\server\share\...`) |
 
 ---
 
